@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 (2026-11-30)
+
+Documentation only. No rule changes, and the vectors are unchanged.
+
+- §4.5: a `+` continuation input holds 1,445 payload bytes, not 1,451.
+- Implementations listed: dig (wallet), doginals.lol (dApp), Watchdoge and Dogexplorer (labels).
+
 ## 0.2.0 (2026-11-30)
 
 Activation set, and rules filled in for implementers.

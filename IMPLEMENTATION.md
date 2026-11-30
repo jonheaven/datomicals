@@ -9,7 +9,9 @@ This note is for indexer and wallet authors. It is informative: [spec.md](spec.m
 | Python reference ledger | [reference/ledger.py](reference/ledger.py) | Follows spec §18 step by step. It writes and checks [vectors/ledger.json](vectors/ledger.json) |
 | Python helpers | [reference/datomicals.py](reference/datomicals.py), [reference/cbor_strict.py](reference/cbor_strict.py) | Stateless rules and the strict CBOR profile, with no dependencies |
 | Rust indexer | dogex `src/indexer/datomicals/` (`cbor.rs`, `core.rs`, `ledger.rs`), `src/indexer/updater/datomicals.rs`, `src/datomicals_api.rs` | Passes every vector, including `ledger.json`. State is in CF_META under `da|`, and every block is undone on a reorg |
-| Wallet | dig (in progress) | Commit/reveal builder, re-signing bitwork miner, mint, realm claim, transfers, and a fail-closed atomical UTXO guard |
+| Wallet | dig `packages/digweb/src/lib/datomicals/`, `src/lib/datomicalsOutpointGuard.ts` | Commit/reveal builder, re-signing bitwork miner, NFT and DARC-20 mints, realm claims, transfers through the §11 engine, and a fail-closed atomical UTXO guard. Tests run the envelope, payload, id, bitwork and marker vectors, and check a mint against the Python reference ledger |
+| dApp | doginals.lol `src/pages/datomicals/` | Browse, lookup and item pages over the dogex API; hosts dig's panel for minting, claims, deploys and sends |
+| Labels | Watchdoge `src/utils/datomicalsDetect.ts`, Dogexplorer `frontend/src/lib/datomicals.ts` | Read the envelope and the `0xD3` marker by shape for labels only. They do not check HASH160 or the commit index, so they never decide validity |
 
 ## Building an indexer
 

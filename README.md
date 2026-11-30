@@ -6,7 +6,7 @@ Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a
 
 | | |
 | --- | --- |
-| Status | **Experimental draft v0.2.0.** Mainnet activation at block 6,481,000 (chosen 2026-11-30, tip 6,479,399). |
+| Status | **Experimental draft v0.2.1.** Mainnet activation at block 6,481,000 (chosen 2026-11-30, tip 6,479,399). |
 | Normative spec | [spec.md](spec.md) (processing order §18, pitfalls §19, design decisions §20) |
 | Porting notes | [PORTING.md](PORTING.md): what changed from Bitcoin Atomicals and why |
 | Envelope | P2SH scriptSig `"atom" <op> <CBOR chunks…> <sig> <redeem>`, with the content-binding committed lock |
@@ -74,7 +74,10 @@ At v0.2.0 the cross-check gives 76/76 cases equal to atomicals-electrumx `8df237
 | Role | Project | Notes |
 | --- | --- | --- |
 | Indexer | dogex | `src/indexer/datomicals/`, API at `/api/datomicals/*`. Passes every vector |
-| Wallet | dig (in progress) | See spec §8.3 and §15 |
+| Wallet | dig | `packages/digweb/src/lib/datomicals/`: commit/reveal builder, re-signing bitwork miner, NFT and DARC-20 mints, realm claims, sends, and a fail-closed atomical UTXO guard. Its tests run the vectors |
+| dApp | doginals.lol | `/datomicals` (browse, mint, claim, deploy, send through dig) and `/datomicals/:id`. Docs at doginals.lol/docs/use/datomicals |
+| Live feed | Watchdoge | Labels reveals and `0xD3` markers as Ðatomicals; a marker stays a Dogetag too |
+| Explorer | Dogexplorer | Ðatomicals badge and panel on reveals; labels `0xD3` markers |
 
 ## Protocol code
 

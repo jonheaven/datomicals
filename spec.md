@@ -1,6 +1,6 @@
 # Datomicals specification
 
-Version 0.2.0 (draft). Status: **experimental. Mainnet activation is fixed at block 6,481,000 (§2).**
+Version 0.2.1 (draft). Status: **experimental. Mainnet activation is fixed at block 6,481,000 (§2).**
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. Sections marked *(informative)* are not rules.
 
@@ -135,7 +135,7 @@ Dogecoin Core 1.14.9 relays a transaction only if every scriptSig is at most 1,6
 | redeem push | 2 + redeem | Redeem = 35 (key push + `CHECKSIGVERIFY`) + per push (2 + len for a literal ≤ 20 bytes, 23 for a hashed push) + 1 (`OP_TRUE`). Three hashed chunks with `atom` and `nft`: 116 bytes, pushed with `OP_PUSHDATA1` |
 | each 520-byte chunk | 523 | `OP_PUSHDATA2` + 2 length bytes |
 
-For op `nft` with three chunks: 1,650 − 5 − 4 − 73 − 118 = 1,450 bytes for chunks. Two full chunks use 1,046, which leaves 404. The third chunk needs `OP_PUSHDATA2` (3 bytes), so it holds 401 bytes. That gives **1,441 payload bytes** on input 0. A `+` input has a shorter op and redeem and holds **1,451**. The regtest run in [vectors/regtest.json](vectors/regtest.json) confirmed a 3,631-byte payload over four inputs. It also confirmed that a single input with a 1.6 KB payload is refused with `scriptsig-size`.
+For op `nft` with three chunks: 1,650 − 5 − 4 − 73 − 118 = 1,450 bytes for chunks. Two full chunks use 1,046, which leaves 404. The third chunk needs `OP_PUSHDATA2` (3 bytes), so it holds 401 bytes. That gives **1,441 payload bytes** on input 0. A `+` input saves 2 bytes on the op push and 2 on the redeem (114 bytes), so it holds **1,445**. The regtest run in [vectors/regtest.json](vectors/regtest.json) confirmed a 3,631-byte payload over four inputs. It also confirmed that a single input with a 1.6 KB payload is refused with `scriptsig-size`.
 
 The 100,000-byte standard transaction size allows about 58 full inputs (about 1,693 bytes each with outpoint, length and sequence), or around 84 KB of payload. `MAX_CONTINUATIONS` (63) is above what relays. The cap exists so that a mined non-standard transaction cannot make an indexer join an unbounded payload; it does not limit honest use. Larger content SHOULD be stored as a Doginals inscription and referenced from the payload.
 
