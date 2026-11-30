@@ -1,3 +1,5 @@
+# ledger.py, cbor_strict.py, datomicals.py and check_ledger.py need no packages.
+# gen_vectors.py, check_vectors.py, gen_ledger.py and regtest_check.py need:
 cbor2>=5.6
 coincurve>=20
 # crosscheck_upstream.py only:

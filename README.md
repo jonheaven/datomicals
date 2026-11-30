@@ -2,12 +2,13 @@
 
 **The Atomicals protocol, ported to Dogecoin.**
 
-Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a port of **Atomicals**, the Bitcoin protocol created by Arthur and the Atomicals contributors. Objects are minted with a commit/reveal, sit on ordinary outputs, and move when those outputs are spent. It covers NFTs; DARC-20 fungible tokens (direct, or public mints with optional proof of work); realms, subrealms, containers and container items; and state updates, events and seals. The port uses P2SH, because Dogecoin has no SegWit or Taproot. The spec is a draft and **not yet activated**. There is no indexer for it yet.
+Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a port of **Atomicals**, the Bitcoin protocol created by Arthur and the Atomicals contributors. Objects are minted with a commit/reveal, sit on ordinary outputs, and move when those outputs are spent. It covers NFTs; DARC-20 fungible tokens (direct, or public mints with optional proof of work); realms, subrealms, containers and container items; and state updates, events and seals. The port uses P2SH, because Dogecoin has no SegWit or Taproot. Mainnet activation is block **6,481,000**. dogex indexes it.
 
 | | |
 | --- | --- |
-| Status | **Experimental draft v0.1.0.** Not activated; activation height TBD. |
-| Normative spec | [spec.md](spec.md) |
+| Status | **Experimental draft v0.2.0.** Mainnet activation at block 6,481,000 (chosen 2026-11-30, tip 6,479,399). |
+| Normative spec | [spec.md](spec.md) (processing order §18, pitfalls §19, design decisions §20) |
+| Porting notes | [PORTING.md](PORTING.md): what changed from Bitcoin Atomicals and why |
 | Envelope | P2SH scriptSig `"atom" <op> <CBOR chunks…> <sig> <redeem>`, with the content-binding committed lock |
 | Id | `<commit txid>i<vout>` |
 | Fungible tokens | **DARC-20**: 1 koinu = 1 unit, coloured onto outputs |
@@ -47,7 +48,8 @@ Yes, except the virtual machine. The details are in [notes/feasibility.md](notes
 | Path | Contents |
 | --- | --- |
 | [spec.md](spec.md) | Normative specification (RFC 2119 keywords) |
-| [IMPLEMENTATION.md](IMPLEMENTATION.md) | How to build it in dogex, and what is reused |
+| [PORTING.md](PORTING.md) | What it took to port Atomicals to Dogecoin, and why |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md) | How to build an indexer or wallet, and the reference implementations |
 | [reference/](reference/) | Original Python reference helpers, vector generator, upstream cross-check, regtest check |
 | [vectors/](vectors/) | Test vectors computed by `reference/` (and real regtest transactions) |
 | [schemas/](schemas/) | JSON Schemas for payload args, rules, the API and the vector files |
@@ -60,19 +62,20 @@ Yes, except the virtual machine. The details are in [notes/feasibility.md](notes
 cd reference
 pip install -r requirements.txt
 python check_vectors.py            # recompute every vector file and compare
+python check_ledger.py             # replay vectors/ledger.json through reference/ledger.py
 ATOMICALS_ELECTRUMX=/path/to/atomicals-electrumx python crosscheck_upstream.py
 DOGECOIND=/path/to/dogecoind python regtest_check.py   # throwaway regtest node
 ```
 
-At v0.1.0 the cross-check gives 76/76 cases equal to atomicals-electrumx `8df2374` on non-deviating cases. These cover transfers, `mod` folding, bitwork, perpetual bitwork, names and container proofs. The regtest check passed on Dogecoin Core 1.14.9 with standardness enforced.
+At v0.2.0 the cross-check gives 76/76 cases equal to atomicals-electrumx `8df2374` on non-deviating cases, and `check_ledger.py` passes all 14 ledger scenarios. These cover transfers, `mod` folding, bitwork, perpetual bitwork, names and container proofs. The regtest check passed on Dogecoin Core 1.14.9 with standardness enforced.
 
 ## Implementations
 
 | Role | Project | Notes |
 | --- | --- | --- |
-| Indexer | dogex (planned) | Reuses the committed lock, bitwork, commit window and block undo it already has for ÐNS |
-| Wallets | none yet | See spec §15 |
+| Indexer | dogex | `src/indexer/datomicals/`, API at `/api/datomicals/*`. Passes every vector |
+| Wallet | dig (in progress) | See spec §8.3 and §15 |
 
 ## Protocol code
 
-`0xD3` is proposed for Datomicals in the Doginals protocol-code registry. `0xD0` is Ðunes, `0xD1` Ðalkanes and `0xD2` DMP. It is used only by the subname payment marker. The registry row has not been added yet. This would be an allocation in that registry, not a Dogecoin consensus reservation.
+`0xD3` is allocated to Datomicals in the Doginals protocol-code registry. `0xD0` is Ðunes, `0xD1` Ðalkanes and `0xD2` DMP. It is used only by the subname payment marker. This is an allocation in that registry, not a Dogecoin consensus reservation.

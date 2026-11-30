@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0 (2026-11-30)
+
+Activation set, and rules filled in for implementers.
+
+- Activation: mainnet block 6,481,000 (chosen at tip 6,479,399). Testnet disabled. Regtest 0.
+- Commit index (§4.3 rules 4, 5): every reveal and continuation needs its commit output in an index of recent P2SH outputs, with a matching hash, commit at or after activation, and at most 1000 blocks before the reveal.
+- Continuations capped at 63 (§4.4). Size math for standard relay (§4.5).
+- Strict CBOR profile C1–C11 written out (§5.1), with value conventions: booleans and floats are never integers, falsy means "not set", a stray `request_*` makes a mint invalid.
+- Names and `dmt` need `commit_vout = 0`, as upstream.
+- Subrealm rules: rule bitwork is a string match with the mint's declared bitwork; a rule with neither outputs nor bitwork is invalid; token payments count only units this transaction moved to the output.
+- Container items: `dmint` read at `reveal − 1`, rules at `commit − 1`; commit and reveal must be at or after the container's mint height.
+- A `dmt` mint replaces same-token units transferred onto output 0 (the transferred units are burned), as upstream.
+- New §18 processing order, §19 implementer pitfalls (P1–P20), §20 design decisions (D1–D16).
+- New [PORTING.md](PORTING.md). [IMPLEMENTATION.md](IMPLEMENTATION.md) rewritten.
+- New reference ledger (`reference/ledger.py`), strict CBOR module (`reference/cbor_strict.py`), and `vectors/ledger.json` with 14 multi-block scenarios, including reorgs. `check_ledger.py` replays them.
+- `0xD3` allocated in the Doginals protocol-code registry.
+- Implemented in dogex.
+
 ## 0.1.0 (2026-11-30)
 
 First draft. Not activated.

@@ -1,56 +1,45 @@
 # Implementing Datomicals
 
-This note is for indexer authors, dogex first. It is informative: [spec.md](spec.md) is the rule.
+This note is for indexer and wallet authors. It is informative: [spec.md](spec.md) is the rule, and [PORTING.md](PORTING.md) explains why the rules are what they are.
 
-## What dogex already has
+## Reference implementations
 
-dogex already has the hard parts, from the ÐNS commit-first work, described in `docs/COMMIT_FIRST.md` as "ported from Atomicals and adapted to Dogecoin's P2SH-only script":
-
-| Need (spec) | dogex today | Change for Datomicals |
+| Role | Where | Notes |
 | --- | --- | --- |
-| Committed lock (§4.1, §4.3) | `src/indexer/committed_lock.rs`: `build_redeem`, `verify_redeem`, `verify_script_sig`, `tx_input0_bound` | Three changes. Accept the `"atom"` marker. Require a 33-byte compressed key (today 33 or 65 bytes are accepted). **Add the prevout check (§4.3 rule 4)**: the spent output must be `OP_HASH160 <hash160(redeem)> OP_EQUAL`. `Binding.script_hash` already holds the hash, so the caller only needs the prevout script. ÐNS should get the same check. |
-| Minimal pushes | `parse_script` | Confirm non-minimal pushes are refused (the vector `non-minimal push` in `vectors/envelope.json`) |
-| Bitwork (§8) | `src/indexer/bitwork.rs` | The grammar already matches (1–2 digit extension, `.0` = none, 64-digit prefix with an extension refused). Add the perpetual helpers (§8.4) |
-| First-is-first window (§10.2) | `src/indexer/commit_window.rs` (`WINDOW = 30`, `priority_for`, `is_final`) | Reuse for realms, containers and tickers. Subnames need the status walk in §10.4 (150-block payment window) |
-| Undo (§13) | `src/indexer/block_kv.rs` (`BlockKvGuard`, `put`/`delete` with `UndoRecord`) | Every Datomicals key goes through it |
+| Python reference ledger | [reference/ledger.py](reference/ledger.py) | Follows spec §18 step by step. It writes and checks [vectors/ledger.json](vectors/ledger.json) |
+| Python helpers | [reference/datomicals.py](reference/datomicals.py), [reference/cbor_strict.py](reference/cbor_strict.py) | Stateless rules and the strict CBOR profile, with no dependencies |
+| Rust indexer | dogex `src/indexer/datomicals/` (`cbor.rs`, `core.rs`, `ledger.rs`), `src/indexer/updater/datomicals.rs`, `src/datomicals_api.rs` | Passes every vector, including `ledger.json`. State is in CF_META under `da|`, and every block is undone on a reorg |
+| Wallet | dig (in progress) | Commit/reveal builder, re-signing bitwork miner, mint, realm claim, transfers, and a fail-closed atomical UTXO guard |
 
-## New pieces
+## Building an indexer
 
-1. **Envelope reader.** Use `tx_input0_bound` plus the prevout check, then collect `+` continuations (§4.4). It returns `(op, payload bytes, commit outpoint)`.
-2. **CBOR decode** with the strict rules (§5). Any small CBOR crate works if it can report trailing bytes. Duplicate keys need a walk over the raw item (see `reference/datomicals.py::_has_duplicate_keys`).
-3. **Atomical ledger.** Suggested column family `datomicals`, with all writes through `block_kv`:
-   - `a/<id36>` → mint info (type, subtype, number, commit and reveal heights, args, meta, init);
-   - `u/<outpoint>` → list of `(id36, units)` on that output;
-   - `n/<kind>/<name>` → candidate list `(commit_height, tx_index, vout, id36)`;
-   - `s/<parent id36>/<name>` → subname candidates plus a payment flag;
-   - `m/<id36>/<height>/<tx_index>` → `mod` updates; `e/...` → events;
-   - `c/<ticker id36>` → dmt mint count;
-   - `p/<id36>` → first payment;
-   - `f/<height>` → block fingerprint.
-4. **Transfer engine** (§11). Port `reference/datomicals.py::transfer`. It is about 120 lines and has no state beyond the input atomicals and the outputs.
-5. **Name status.** `name_status` and `subname_status` are pure functions of the candidate list and the tip height. Compute them on read, or cache them per block.
-6. **`0xD3` payment scan.** One `OP_RETURN` per transaction, 41 bytes. Leave Dogetag classification alone: the output stays a Dogetag.
-
-## Order of work inside a block
-
-For each transaction, in block order:
-
-1. Collect the atomicals on its inputs (`u/` keys).
-2. Read the input-0 envelope, if any.
-3. Mint (§9), checking `$parents` against the collected inputs.
-4. Apply `mod`/`evt`/`sl` to the atomicals that move.
-5. Run the transfer engine over the inputs' atomicals and write the new `u/` keys.
-6. Record any `0xD3` payment.
-7. Add the txid to the fingerprint list if anything happened.
+1. **Commit index** (§4.3). From the activation height, record every P2SH output: `(txid, vout) → (height, tx_index, hash160)`. Drop rows after 1000 blocks.
+2. **Envelope reader** (§4.3, §4.4). Parse the input-0 scriptSig into minimal pushes, rebuild the committed lock from the key and the pushes, compare bytes, look the outpoint up in the commit index, check the hash and the window, then collect up to 63 `+` continuations.
+3. **Strict CBOR** (§5.1). Use a decoder that enforces C1–C11, or port `cbor_strict.py` (about 200 lines).
+4. **Ledger** (§9–§13, in the §18 order). Suggested keys (dogex uses these under `da|`):
+   - `c|<outpoint>` commit index; `a|<id36>` atomical record; `n|<number>` → id;
+   - `o|<outpoint>` coloured output; `s|<script><outpoint>` and `l|<id36><outpoint>` lookup indexes;
+   - `nm|<kind><name>\0<commit key>` name candidates; `sn|<kind><parent><name>\0<commit key>` subname candidates;
+   - `py|<id36>` payment; `m|`/`e|<id36><height><tx_index>` updates and events; `mc|<id36>` dmt count; `d|<id36>` data;
+   - `fp|<height>` fingerprint.
+5. **Transfer engine** (§11). Port `reference/datomicals.py::transfer`. It is pure: input atomicals and outputs in, placements and burns out.
+6. **Status on read** (§10.2, §10.4). Name and subname status are pure functions of the candidate list and a height. Do not store them.
+7. **Undo** (§13). Every write, including the commit index, must be undoable per block.
 
 ## Testing
 
-- `reference/check_vectors.py` must pass against the vectors. A Rust port should load `vectors/*.json` directly. Every case has inputs and an expected result.
-- `vectors/regtest.json` holds a real signed reveal (hex) that Dogecoin Core accepted and mined. The envelope reader must accept it (with the commit output as the prevout) and refuse the negative parse cases in `vectors/envelope.json`.
-- Run against atomicals-electrumx on the same synthetic inputs with `reference/crosscheck_upstream.py` when changing transfer or naming rules.
+- Load `vectors/*.json` directly. Every case has inputs and an expected result.
+- Replay `vectors/ledger.json`: apply each step (a block, or a rewind of the tip) to a fresh indexer with the scenario's activation height, and compare your canonical snapshot with `expect` after each step. The snapshot shape is defined by `reference/ledger.py` `Ledger.snapshot`.
+- `vectors/regtest.json` holds real reveals that Dogecoin Core 1.14.9 accepted. Your envelope parser must read them.
+- `reference/crosscheck_upstream.py` compares the stateless rules with a local atomicals-electrumx clone.
+
+## Building a wallet
+
+- Follow spec §8.3 for grinding and §15 for fees and dust.
+- Keep a guard in front of coin selection. Never spend a UTXO that carries an atomical unless the user is moving that atomical. Ask an indexer, and refuse to build the transaction if the indexer cannot answer.
+- Reveal soon after the commit confirms. The commit must be within 1000 blocks of the reveal, and within 30 blocks for names.
 
 ## Not in scope
 
 - The AVM (spec §17).
 - Mempool views. They are informative, and an indexer MAY show pending mints.
-- An activation height. One is chosen only after an indexer passes every vector and a second implementation agrees on the fingerprints for a testnet run.

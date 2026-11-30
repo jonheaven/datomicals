@@ -4,7 +4,7 @@ Original code written for this repository. It follows the rules in ../spec.md an
 the behaviour of the Atomicals reference indexer (atomicals-electrumx, MIT) where the
 spec says the rule is unchanged. Nothing here is copied from atomicals-electrumx.
 
-Dependencies: cbor2 (payload decoding). Everything else is the standard library.
+Dependencies: none beyond the standard library (cbor_strict.py implements the §5.1 CBOR profile).
 This module is a reference for test vectors, not an indexer: it holds no database,
 does no networking and does not verify signatures (a confirmed block already did).
 """
@@ -16,13 +16,15 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import cbor2
+import cbor_strict
 
 # ---------------------------------------------------------------------------
 # Constants (spec §3)
 # ---------------------------------------------------------------------------
 
 MARKER = b"atom"
+ACTIVATION_HEIGHT_MAINNET = 6_481_000   # chosen 2026-11-30 at tip 6,479,399
+MAX_CONTINUATIONS = 63                  # input 0 + at most 63 '+' inputs
 OPS_MINT = {"nft", "ft", "dft", "dmt"}
 OPS_ALL = {"nft", "ft", "dft", "dmt", "dat", "mod", "evt", "sl", "x", "y", "z"}
 OP_CONTINUATION = "+"
@@ -31,6 +33,7 @@ GENERAL_REVEAL_WINDOW = 1000      # Atomicals: 100 blocks (10-minute blocks)
 NAME_WINDOW = 30                  # Atomicals: 3 blocks
 SUBNAME_PAYMENT_WINDOW = 150      # Atomicals: 15 blocks
 NAME_MIN_BITWORKC_PREFIX = 4
+RULES_DELAY = 1                   # rules are read as of commit_height - 1
 
 DFT_MINT_AMOUNT_MIN = 100_000             # 0.001 DOGE, the hard dust limit
 DFT_MINT_AMOUNT_MAX = 1_000_000_000_000   # 10,000 DOGE
@@ -276,106 +279,27 @@ def _contains_bytes(v: Any) -> bool:
 
 
 def decode_payload(payload: bytes) -> Dict[str, Any]:
+    """Spec §5: one item in the §5.1 strict CBOR profile, a map with text keys,
+    args/meta/ctx/init maps, no byte strings in meta/ctx."""
     if len(payload) == 0:
         return {}
     try:
-        fp = io.BytesIO(payload)
-        dec = cbor2.CBORDecoder(fp)
-        obj = dec.decode()
-        if fp.tell() != len(payload):
-            raise PayloadError("trailing bytes after CBOR item")
-    except PayloadError:
-        raise
-    except Exception as e:  # malformed CBOR
-        raise PayloadError(f"malformed CBOR: {e}") from None
+        obj = cbor_strict.loads(payload)
+    except cbor_strict.CborError as e:
+        msg = str(e)
+        if msg in ("trailing bytes after CBOR item", "duplicate map key"):
+            raise PayloadError(msg) from None
+        raise PayloadError(f"malformed CBOR: {msg}") from None
     if not isinstance(obj, dict):
         raise PayloadError("payload is not a map")
-    for k in obj:
-        if not isinstance(k, str):
-            raise PayloadError("top-level key is not text")
     for name in ("meta", "args", "ctx", "init"):
         if name in obj and not isinstance(obj[name], dict):
             raise PayloadError(f"{name} is not a map")
     for name in ("meta", "ctx"):
         if name in obj and _contains_bytes(obj[name]):
             raise PayloadError(f"{name} contains a byte string")
-    if _has_duplicate_keys(payload):
-        raise PayloadError("duplicate map key")
     return obj
 
-
-def _has_duplicate_keys(payload: bytes) -> bool:
-    """Walk the CBOR item and report a map with a repeated key (byte-identical)."""
-    seen_dupe = False
-
-    def walk(buf: bytes, i: int) -> int:
-        nonlocal seen_dupe
-        ib = buf[i]
-        mt, ai = ib >> 5, ib & 0x1F
-        i += 1
-
-        def arg(i: int) -> Tuple[Optional[int], int]:
-            if ai < 24:
-                return ai, i
-            if ai == 24:
-                return buf[i], i + 1
-            if ai == 25:
-                return int.from_bytes(buf[i:i + 2], "big"), i + 2
-            if ai == 26:
-                return int.from_bytes(buf[i:i + 4], "big"), i + 4
-            if ai == 27:
-                return int.from_bytes(buf[i:i + 8], "big"), i + 8
-            if ai == 31:
-                return None, i
-            raise PayloadError("reserved additional info")
-
-        n, i = arg(i)
-        if mt in (0, 1):
-            return i
-        if mt in (2, 3):
-            if n is None:
-                while buf[i] != 0xFF:
-                    i = walk(buf, i)
-                return i + 1
-            return i + n
-        if mt == 4:
-            if n is None:
-                while buf[i] != 0xFF:
-                    i = walk(buf, i)
-                return i + 1
-            for _ in range(n):
-                i = walk(buf, i)
-            return i
-        if mt == 5:
-            keys = set()
-            count = 0
-            while True:
-                if n is None:
-                    if buf[i] == 0xFF:
-                        return i + 1
-                elif count == n:
-                    return i
-                ks = i
-                i = walk(buf, i)
-                k = buf[ks:i]
-                if k in keys:
-                    seen_dupe = True
-                keys.add(k)
-                i = walk(buf, i)
-                count += 1
-        if mt == 6:
-            return walk(buf, i)
-        if mt == 7:
-            return i
-        raise PayloadError("bad major type")
-
-    walk(payload, 0)
-    return seen_dupe
-
-
-# ---------------------------------------------------------------------------
-# Ids (spec §6)
-# ---------------------------------------------------------------------------
 
 def atomical_id_bytes(commit_txid_internal: bytes, vout: int) -> bytes:
     return commit_txid_internal + vout.to_bytes(4, "little")
