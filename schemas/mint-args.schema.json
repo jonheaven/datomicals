@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jonheaven/datomicals/schemas/mint-args.schema.json",
+  "title": "Datomicals payload args (spec §5, §9, §10)",
+  "description": "Shape of the decoded CBOR payload's args map for each mint op. Bounds are spec limits; cross-field rules (bitwork met, name status) are in spec.md.",
+  "$defs": {
+    "bitwork": { "type": "string", "pattern": "^[0-9a-f]{1,64}(\\.[0-9]{1,2})?$" },
+    "compactId": { "type": "string", "pattern": "^[0-9a-f]{64}i(0|[1-9][0-9]{0,5})$" },
+    "ticker": { "type": "string", "pattern": "^[a-z0-9]{1,21}$" },
+    "realm": { "type": "string", "pattern": "^[a-z]([a-z0-9-]{0,62}[a-z0-9])?$" },
+    "subname": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$" },
+    "common": {
+      "type": "object",
+      "properties": {
+        "bitworkc": { "$ref": "#/$defs/bitwork" },
+        "bitworkr": { "$ref": "#/$defs/bitwork" },
+        "nonce": { "type": "integer" },
+        "time": { "type": "integer" },
+        "i": { "type": "boolean" },
+        "parents": { "type": "object", "minProperties": 1, "propertyNames": { "$ref": "#/$defs/compactId" },
+                     "additionalProperties": { "type": "integer", "minimum": 0 } }
+      }
+    },
+    "nft": {
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "properties": {
+        "request_realm": { "$ref": "#/$defs/realm" },
+        "request_container": { "$ref": "#/$defs/subname" },
+        "request_subrealm": { "$ref": "#/$defs/subname" },
+        "parent_realm": { "$ref": "#/$defs/compactId" },
+        "claim_type": { "enum": ["direct", "rule"] },
+        "request_dmitem": { "$ref": "#/$defs/subname" },
+        "parent_container": { "$ref": "#/$defs/compactId" },
+        "main": { "type": "string", "minLength": 1 },
+        "proof": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["p", "d"],
+                   "properties": { "p": { "type": "boolean" }, "d": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" } } } }
+      },
+      "dependentRequired": {
+        "request_subrealm": ["parent_realm", "claim_type"],
+        "request_dmitem": ["parent_container", "main", "proof"],
+        "request_realm": ["bitworkc"],
+        "request_container": ["bitworkc"]
+      }
+    },
+    "ft": {
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "required": ["request_ticker", "bitworkc"],
+      "properties": { "request_ticker": { "$ref": "#/$defs/ticker" }, "i": { "const": false } }
+    },
+    "dft": {
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "required": ["request_ticker", "mint_amount", "mint_height", "max_mints", "bitworkc"],
+      "properties": {
+        "request_ticker": { "$ref": "#/$defs/ticker" },
+        "mint_amount": { "type": "integer", "minimum": 100000, "maximum": 1000000000000 },
+        "mint_height": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+        "max_mints": { "type": "integer", "minimum": 1, "maximum": 21000000 },
+        "mint_bitworkc": { "$ref": "#/$defs/bitwork" },
+        "mint_bitworkr": { "$ref": "#/$defs/bitwork" },
+        "md": { "const": 1 },
+        "bv": { "type": "string", "pattern": "^[0-9a-f]{4,64}$" },
+        "bci": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "bri": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "bcs": { "type": "integer", "minimum": 64, "maximum": 256 },
+        "brs": { "type": "integer", "minimum": 64, "maximum": 256 },
+        "maxg": { "type": "integer", "minimum": 1 },
+        "i": { "const": false }
+      },
+      "dependentRequired": { "md": ["bv"] }
+    },
+    "dmt": {
+      "allOf": [{ "$ref": "#/$defs/common" }],
+      "required": ["mint_ticker"],
+      "properties": { "mint_ticker": { "$ref": "#/$defs/ticker" } }
+    }
+  },
+  "type": "object",
+  "required": ["op", "args"],
+  "properties": { "op": { "enum": ["nft", "ft", "dft", "dmt"] }, "args": { "type": "object" } },
+  "allOf": [
+    { "if": { "properties": { "op": { "const": "nft" } } }, "then": { "properties": { "args": { "$ref": "#/$defs/nft" } } } },
+    { "if": { "properties": { "op": { "const": "ft" } } }, "then": { "properties": { "args": { "$ref": "#/$defs/ft" } } } },
+    { "if": { "properties": { "op": { "const": "dft" } } }, "then": { "properties": { "args": { "$ref": "#/$defs/dft" } } } },
+    { "if": { "properties": { "op": { "const": "dmt" } } }, "then": { "properties": { "args": { "$ref": "#/$defs/dmt" } } } }
+  ]
+}

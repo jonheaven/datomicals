@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jonheaven/datomicals/schemas/vectors.schema.json",
+  "title": "Datomicals vector files",
+  "type": "object",
+  "required": ["spec"],
+  "properties": { "spec": { "type": "string", "pattern": "^datomicals " } },
+  "allOf": [
+    { "if": { "properties": { "spec": { "const": "datomicals transfers" } } },
+      "then": { "required": ["cases"], "properties": { "cases": { "type": "array", "items": {
+        "type": "object", "required": ["name", "upstream_equal", "inputs", "outputs", "result"],
+        "properties": {
+          "upstream_equal": { "type": "boolean" },
+          "outputs": { "type": "array", "items": { "type": "object", "required": ["value", "script"],
+            "properties": { "value": { "type": "integer", "minimum": 0 }, "script": { "type": "string", "pattern": "^([0-9a-f]{2})*$" } } } },
+          "result": { "type": "object", "required": ["outputs", "burned", "sealed"] } } } } } } },
+    { "if": { "properties": { "spec": { "const": "datomicals bitwork" } } },
+      "then": { "required": ["txid", "rules", "perpetual"] } },
+    { "if": { "properties": { "spec": { "const": "datomicals envelope" } } },
+      "then": { "required": ["builds", "doginals_committed_envelope", "parse"] } },
+    { "if": { "properties": { "spec": { "const": "datomicals regtest" } } },
+      "then": { "required": ["node", "cases"] } }
+  ]
+}

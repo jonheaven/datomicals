@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jonheaven/datomicals/schemas/rules.schema.json",
+  "title": "Datomicals subrealm rules and container dmint (spec §10.6, §10.7)",
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "required": ["p"],
+      "properties": {
+        "p": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "o": { "type": "object", "propertyNames": { "pattern": "^([0-9a-f]{2})+$" },
+               "additionalProperties": { "type": "object", "required": ["v"],
+                 "properties": { "v": { "type": "integer", "minimum": 0 },
+                                 "id": { "type": "string", "pattern": "^[0-9a-f]{64}i(0|[1-9][0-9]{0,5})$" } } } },
+        "bitworkc": { "type": "string", "pattern": "^(any|[0-9a-f]{1,64}(\\.[0-9]{1,2})?)$" },
+        "bitworkr": { "type": "string", "pattern": "^(any|[0-9a-f]{1,64}(\\.[0-9]{1,2})?)$" }
+      }
+    },
+    "rules": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/$defs/rule" } }
+  },
+  "oneOf": [
+    { "title": "realm state at path subrealms", "type": "object", "required": ["rules"],
+      "properties": { "rules": { "$ref": "#/$defs/rules" } } },
+    { "title": "container state at path dmint", "type": "object", "required": ["v", "mint_height", "merkle", "rules"],
+      "properties": { "v": { "const": "1" }, "mint_height": { "type": "integer", "minimum": 0 },
+                      "merkle": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "immutable": { "type": "boolean" },
+                      "rules": { "$ref": "#/$defs/rules" } } }
+  ]
+}

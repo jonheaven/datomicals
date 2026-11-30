@@ -1,0 +1,6 @@
+cbor2>=5.6
+coincurve>=20
+# crosscheck_upstream.py only:
+#   aiorpcX>=0.23,<0.24
+#   attrs
+#   merkletools==1.0.3   (install with --no-deps; its pysha3 dependency is not needed)

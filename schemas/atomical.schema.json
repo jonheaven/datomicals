@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jonheaven/datomicals/schemas/atomical.schema.json",
+  "title": "GET /api/datomicals/:id response (spec §14, informative)",
+  "type": "object",
+  "required": ["id", "number", "type", "mint"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{64}i(0|[1-9][0-9]{0,5})$" },
+    "number": { "type": "integer", "minimum": 0 },
+    "type": { "enum": ["NFT", "FT"] },
+    "subtype": { "enum": ["realm", "subrealm", "container", "dmitem", "decentralized", "direct", null] },
+    "name": { "type": ["string", "null"], "description": "realm, full subrealm (parent.sub), container, item or ticker" },
+    "name_status": { "enum": ["verified", "pending", "pending_awaiting_payment", "pending_previous_candidate_payment", null] },
+    "mint": {
+      "type": "object",
+      "required": ["commit_txid", "commit_vout", "commit_height", "reveal_txid", "reveal_height"],
+      "properties": {
+        "commit_txid": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "commit_vout": { "type": "integer", "minimum": 0 },
+        "commit_height": { "type": "integer" },
+        "reveal_txid": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "reveal_height": { "type": "integer" },
+        "args": { "type": "object" },
+        "meta": { "type": "object" },
+        "bitworkc": { "type": ["string", "null"] },
+        "bitworkr": { "type": ["string", "null"] }
+      }
+    },
+    "ft": {
+      "type": "object",
+      "properties": {
+        "ticker": { "type": "string" },
+        "mint_amount": { "type": "integer" },
+        "max_mints": { "type": "integer" },
+        "max_supply": { "type": "integer", "description": "-1 = unbounded (perpetual without maxg)" },
+        "mints": { "type": "integer" },
+        "next_bitworkc": { "type": ["string", "null"] },
+        "next_bitworkr": { "type": ["string", "null"] }
+      }
+    },
+    "locations": {
+      "type": "array",
+      "items": { "type": "object", "required": ["txid", "vout", "units"],
+                 "properties": { "txid": { "type": "string" }, "vout": { "type": "integer" },
+                                 "units": { "type": "integer" }, "address": { "type": ["string", "null"] } } }
+    },
+    "state": { "type": "object" },
+    "sealed": { "type": ["object", "null"], "properties": { "height": { "type": "integer" }, "txid": { "type": "string" } } }
+  }
+}
