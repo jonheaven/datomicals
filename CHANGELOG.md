@@ -3,6 +3,7 @@
 ## 0.2.2 (2026-11-30)
 
 - Activation moved to mainnet block **6,479,550**, 69 blocks (about an hour) above the tip of 6,479,481 at 19:26 UTC. v0.2.0 and v0.2.1 named 6,481,000. That height had not been reached and no Datomicals transaction existed, so nothing that was valid changes. Indexers and wallets must use the new constant.
+- New [LAUNCH.md](LAUNCH.md): relaunch steps, live checks and first mints.
 
 ## 0.2.1 (2026-11-30)
 

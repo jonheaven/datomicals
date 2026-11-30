@@ -69,6 +69,8 @@ DOGECOIND=/path/to/dogecoind python regtest_check.py   # throwaway regtest node
 
 At v0.2.0 the cross-check gives 76/76 cases equal to atomicals-electrumx `8df2374` on non-deviating cases, and `check_ledger.py` passes all 14 ledger scenarios. These cover transfers, `mod` folding, bitwork, perpetual bitwork, names and container proofs. The regtest check passed on Dogecoin Core 1.14.9 with standardness enforced.
 
+Launching an indexer and the first mints: [LAUNCH.md](LAUNCH.md).
+
 ## Implementations
 
 | Role | Project | Notes |
