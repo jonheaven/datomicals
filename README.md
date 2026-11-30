@@ -54,6 +54,7 @@ Yes, except the virtual machine. The details are in [notes/feasibility.md](notes
 | [vectors/](vectors/) | Test vectors computed by `reference/` (and real regtest transactions) |
 | [schemas/](schemas/) | JSON Schemas for payload args, rules, the API and the vector files |
 | [notes/](notes/) | Feasibility study and review notes |
+| [DEFAULTS.md](DEFAULTS.md) | The doginals.lol studio's default projects and the Bitcoin Atomicals projects they learn from *(informative)* |
 | [CHANGELOG.md](CHANGELOG.md) | Spec revisions |
 
 ## Checks
