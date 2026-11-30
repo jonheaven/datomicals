@@ -16,7 +16,7 @@ Atomicals was created by Arthur and the Atomicals contributors. The reference is
 | 10-minute blocks | 1-minute blocks | All windows ×10: reveal 1000, names 30, payments 150 | §3 |
 | Dust is 546 sats | Hard dust 0.001 DOGE, soft dust 0.01 DOGE | `mint_amount ≥ 100,000`; wallets keep atomicals on ≥ 0.01 DOGE outputs | §3, §15 |
 | ASCII `atom` payment marker in `OP_RETURN` | ASCII `OP_RETURN` text is very common (Dogetags) | Binary `0xD3 0x01 kind id36`, allocated in the protocol-code registry | §10.5 |
-| Upgrade heights added over time (`DMINT`, `COMMITZ`, `DENSITY`, …) | Greenfield | One activation height (6,481,000) with every upgrade on | §2 |
+| Upgrade heights added over time (`DMINT`, `COMMITZ`, `DENSITY`, …) | Greenfield | One activation height (6,479,550) with every upgrade on | §2 |
 
 ## 2. What Python quirks were pinned down
 

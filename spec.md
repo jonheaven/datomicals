@@ -1,6 +1,6 @@
 # Datomicals specification
 
-Version 0.2.1 (draft). Status: **experimental. Mainnet activation is fixed at block 6,481,000 (§2).**
+Version 0.2.2 (draft). Status: **experimental. Mainnet activation is fixed at block 6,479,550 (§2).**
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. Sections marked *(informative)* are not rules.
 
@@ -26,11 +26,11 @@ There are two kinds of atomical:
 
 | Network | `ACTIVATION_HEIGHT` |
 | --- | --- |
-| Dogecoin mainnet | **6,481,000** |
+| Dogecoin mainnet | **6,479,550** |
 | Testnet | not activated |
 | Regtest | 0 (an indexer MAY let the operator choose another height) |
 
-The mainnet height was picked on 2026-11-30, about 1,600 blocks (just over a day) above the tip at that time: block 6,479,399 as reported by public explorers at 18:02 UTC. It is a round number so that it is easy to check. It is a spec constant. An indexer MUST NOT let an operator change it on mainnet, because indexers with different heights would disagree about everything that follows.
+The mainnet height was picked on 2026-11-30, 69 blocks (about an hour) above the tip at that time: block 6,479,481 as reported by public explorers at 19:26 UTC. v0.2.0 and v0.2.1 named 6,479,550; no Datomicals operation existed under either height, so the earlier height was never live. It is a round number so that it is easy to check. It is a spec constant. An indexer MUST NOT let an operator change it on mainnet, because indexers with different heights would disagree about everything that follows.
 
 No Datomicals rule applies below `ACTIVATION_HEIGHT`. An indexer MUST NOT recognise an operation in a block below it, and MUST NOT give a commit below it any meaning. It MUST ignore it even when the reveal confirms later. The Bitcoin upgrade heights (`DMINT`, `COMMITZ`, `DENSITY`, `DFT_BITWORK_ROLLOVER`, `CUSTOM_COLORING`) are all active from `ACTIVATION_HEIGHT`. There is no legacy mode.
 
@@ -693,7 +693,7 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 
 | # | Decision | Why |
 | --- | --- | --- |
-| D1 | **Fair launch at one fixed height (6,481,000).** No premine, no privileged keys, no admin, no fee to any party. Every name, ticker and item is first-is-first by commit. | Atomicals has no privileged party either. A single height with every upgrade on avoids legacy modes. The height was a day ahead at publication so that anyone can prepare. |
+| D1 | **Fair launch at one fixed height (6,479,550).** No premine, no privileged keys, no admin, no fee to any party. Every name, ticker and item is first-is-first by commit. | Atomicals has no privileged party either. A single height with every upgrade on avoids legacy modes. The height was set about an hour ahead, before any Datomicals transaction existed, so that every indexer starts from the same empty state. |
 | D2 | **P2SH committed lock instead of Taproot.** | Forced: Dogecoin has no Taproot. The committed lock fixes every payload byte at commit time, which is what Taproot's script commitment gives upstream and what commit ordering depends on. |
 | D3 | **The prevout must be P2SH of the redeem, checked with a bounded commit index.** | Forced by D2: without it, a bound-looking scriptSig on a bare output would count without a commit. The index only needs the last 1000 blocks of P2SH outputs, so indexers stay small. |
 | D4 | **Every op needs a known commit within 1000 blocks**, not only mints. | Follows from D3: the prevout check needs the commit. One rule for every op is simpler, and stops long-forgotten P2SH outputs from being replayed as operations. Upstream applies the window to mints only (Appendix A, A18). |
@@ -720,7 +720,7 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | A4 | Prevout check | Taproot spend proves the script | Prevout MUST be P2SH of the redeem (§4.3, rule 4) |
 | A5 | Timing | 100 / 3 / 15 blocks | 1000 / 30 / 150 blocks (1-minute blocks) |
 | A6 | Amounts | 546 ≤ `mint_amount` ≤ 1e8; `mint_height` ≤ 1e7 | 100,000 ≤ `mint_amount` ≤ 1e12; `mint_height` ≤ 1e8 |
-| A7 | Activation | Several upgrade heights | One height, 6,481,000 on mainnet; every upgrade on from the start |
+| A7 | Activation | Several upgrade heights | One height, 6,479,550 on mainnet; every upgrade on from the start |
 | A8 | Payment marker | `OP_RETURN "atom" 'p'/'d' <id36>` (ASCII) | `OP_RETURN <0xD3 0x01 0x70/0x64 id36>` (binary) |
 | A9 | Rule patterns | Any Python regex without parentheses, prefix match (`re.match`) | Restricted subset, full match (§10.6) |
 | A10 | Payload | `cbor2` defaults: tags, non-shortest forms, non-text keys, trailing bytes and duplicate keys accepted | Strict profile (§5.1); one map; no byte strings in `meta`/`ctx` (§5) |

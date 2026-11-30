@@ -2,11 +2,11 @@
 
 **The Atomicals protocol, ported to Dogecoin.**
 
-Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a port of **Atomicals**, the Bitcoin protocol created by Arthur and the Atomicals contributors. Objects are minted with a commit/reveal, sit on ordinary outputs, and move when those outputs are spent. It covers NFTs; DARC-20 fungible tokens (direct, or public mints with optional proof of work); realms, subrealms, containers and container items; and state updates, events and seals. The port uses P2SH, because Dogecoin has no SegWit or Taproot. Mainnet activation is block **6,481,000**. dogex indexes it.
+Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a port of **Atomicals**, the Bitcoin protocol created by Arthur and the Atomicals contributors. Objects are minted with a commit/reveal, sit on ordinary outputs, and move when those outputs are spent. It covers NFTs; DARC-20 fungible tokens (direct, or public mints with optional proof of work); realms, subrealms, containers and container items; and state updates, events and seals. The port uses P2SH, because Dogecoin has no SegWit or Taproot. Mainnet activation is block **6,479,550**. dogex indexes it.
 
 | | |
 | --- | --- |
-| Status | **Experimental draft v0.2.1.** Mainnet activation at block 6,481,000 (chosen 2026-11-30, tip 6,479,399). |
+| Status | **Experimental draft v0.2.2.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
 | Normative spec | [spec.md](spec.md) (processing order §18, pitfalls §19, design decisions §20) |
 | Porting notes | [PORTING.md](PORTING.md): what changed from Bitcoin Atomicals and why |
 | Envelope | P2SH scriptSig `"atom" <op> <CBOR chunks…> <sig> <redeem>`, with the content-binding committed lock |

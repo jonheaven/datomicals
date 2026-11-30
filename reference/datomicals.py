@@ -23,7 +23,7 @@ import cbor_strict
 # ---------------------------------------------------------------------------
 
 MARKER = b"atom"
-ACTIVATION_HEIGHT_MAINNET = 6_481_000   # chosen 2026-11-30 at tip 6,479,399
+ACTIVATION_HEIGHT_MAINNET = 6_479_550   # chosen 2026-11-30 at tip 6,479,481 at 19:26 UTC
 MAX_CONTINUATIONS = 63                  # input 0 + at most 63 '+' inputs
 OPS_MINT = {"nft", "ft", "dft", "dmt"}
 OPS_ALL = {"nft", "ft", "dft", "dmt", "dat", "mod", "evt", "sl", "x", "y", "z"}
