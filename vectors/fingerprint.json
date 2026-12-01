@@ -1,6 +1,6 @@
 {
   "spec": "datomicals block fingerprint",
-  "note": "hashes are internal byte order inside the hash; shown in display order",
+  "note": "hashes are internal byte order inside the hash. block_hash and op_txids are shown in display order; prev_fingerprint and fingerprint are the hash bytes as computed (internal order), as ledger.json and the /block API show them",
   "blocks": [
     {
       "block_hash": "e24db4d0d8ba9f52e1f444d3a52c4114e16c1b9fdb1610078a12eb7139c08eab",

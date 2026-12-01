@@ -309,11 +309,12 @@ def compact_id(id36: bytes) -> str:
     return f"{txid_hex(id36[:32])}i{int.from_bytes(id36[32:], 'little')}"
 
 
-_COMPACT_RE = re.compile(r"^[0-9a-f]{64}i(0|[1-9][0-9]{0,5})$")
+_COMPACT_RE = re.compile(r"[0-9a-f]{64}i(0|[1-9][0-9]{0,5})")
 
 
 def parse_compact_id(s: Any) -> Optional[bytes]:
-    if not isinstance(s, str) or not _COMPACT_RE.match(s):
+    # fullmatch: with re.match, "$" would also accept a trailing newline (as in Appendix A13)
+    if not isinstance(s, str) or not _COMPACT_RE.fullmatch(s):
         return None
     n = int(s[65:])
     if n > 100000:
@@ -428,41 +429,104 @@ def valid_subname(s: Any) -> bool:
     return _namebase(s) and _SUBNAME.fullmatch(s) is not None
 
 
-# Rule patterns: a restricted regular-expression subset (spec §10.6). Every
-# conforming regex engine gives the same answer for this subset under full match.
-_RULE_TOKEN = re.compile(
-    r"(?:\[(?:[a-z0-9\-](?:-[a-z0-9])?)+\]|[a-z0-9\-]|\.)(?:\*|\+|\?|\{[0-9]{1,2}(?:,[0-9]{0,2})?\})?"
+# Rule patterns: a restricted regular-expression subset (spec §10.6) with one reading in every
+# implementation. A class is read left to right, the way Python's re reads it: "x-y" is a range when
+# a character follows the "-" before "]", and any other "-" is a literal. A range must not run
+# backwards. There are no class set operators ("--" is never a difference, as it is in Rust's regex
+# crate). Matching is a full match that never backtracks (linear in the pattern, at most quadratic in
+# the name): a pattern of 49 ".*" atoms is valid, and re.fullmatch already takes 35 s on 12 of them.
+_RULE_ATOM = re.compile(
+    r"(?:\[([a-z0-9\-]+)\]|([a-z0-9\-])|(\.))(?:(\*)|(\+)|(\?)|\{([0-9]{1,2})(?:(,)([0-9]{0,2}))?\})?"
 )
 
 
-def valid_rule_pattern(p: Any) -> bool:
+def _class_ranges(body: str) -> Optional[List[Tuple[str, str]]]:
+    """The ranges of a class body, or None when one runs backwards ("z-a"; "a--" is a..'-')."""
+    out, i = [], 0
+    while i < len(body):
+        lo = body[i]
+        if i + 2 < len(body) and body[i + 1] == "-":
+            hi = body[i + 2]
+            if hi < lo:
+                return None
+            out.append((lo, hi))
+            i += 3
+        else:
+            out.append((lo, lo))
+            i += 1
+    return out
+
+
+def _compile_rule_pattern(p: Any) -> Optional[List[Tuple[Optional[List[Tuple[str, str]]], int, Optional[int]]]]:
+    """[(ranges or None for ".", min, max or None)] for a valid pattern, else None."""
     if not isinstance(p, str) or not 1 <= len(p) <= 100:
-        return False
-    body = p
-    if body.startswith("^"):
-        body = body[1:]
-    if body.endswith("$"):
-        body = body[:-1]
+        return None
+    body = p[1:] if p.startswith("^") else p
+    body = body[:-1] if body.endswith("$") else body
     if not body:
-        return False
+        return None
+    atoms = []
     i = 0
     while i < len(body):
-        m = _RULE_TOKEN.match(body, i)
+        m = _RULE_ATOM.match(body, i)
         if not m:
-            return False
-        q = re.search(r"\{([0-9]+)(?:,([0-9]*))?\}$", m.group(0))
-        if q and q.group(2) not in (None, "") and int(q.group(2)) < int(q.group(1)):
-            return False
+            return None
+        if m.group(1) is not None:
+            atom = _class_ranges(m.group(1))
+            if atom is None:
+                return None
+        elif m.group(2) is not None:
+            atom = [(m.group(2), m.group(2))]
+        else:
+            atom = None
+        if m.group(4):
+            lo, hi = 0, None
+        elif m.group(5):
+            lo, hi = 1, None
+        elif m.group(6):
+            lo, hi = 0, 1
+        elif m.group(7) is not None:
+            lo = int(m.group(7))
+            hi = lo if m.group(8) is None else (int(m.group(9)) if m.group(9) else None)
+            if hi is not None and hi < lo:
+                return None
+        else:
+            lo, hi = 1, 1
+        atoms.append((atom, lo, hi))
         i = m.end()
-    return True
+    return atoms
+
+
+def valid_rule_pattern(p: Any) -> bool:
+    return _compile_rule_pattern(p) is not None
 
 
 def rule_matches(p: str, name: str) -> bool:
-    if not valid_rule_pattern(p):
+    """Full match of the whole name. Gives what re.fullmatch gives for every valid pattern, in time
+    linear in the pattern and at most quadratic in the name (names are at most 64 characters)."""
+    atoms = _compile_rule_pattern(p)
+    if atoms is None or not isinstance(name, str):
         return False
-    body = p[1:] if p.startswith("^") else p
-    body = body[:-1] if body.endswith("$") else body
-    return re.fullmatch(body, name) is not None
+    reach = {0}
+    for atom, lo, hi in atoms:
+        nxt = set()
+        for start in reach:
+            k = 0
+            while True:
+                if k >= lo:
+                    nxt.add(start + k)
+                if (hi is not None and k == hi) or start + k >= len(name):
+                    break
+                ch = name[start + k]
+                # "." is any character but a newline, as in re
+                hit = ch != "\n" if atom is None else any(a <= ch <= b for a, b in atom)
+                if not hit:
+                    break
+                k += 1
+        reach = nxt
+        if not reach:
+            return False
+    return len(name) in reach
 
 
 # ---------------------------------------------------------------------------
