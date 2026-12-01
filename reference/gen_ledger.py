@@ -222,7 +222,7 @@ def scenarios() -> List[Dict[str, Any]]:
 
     # 7 ------------------------------------------------------------------ ft transfers
     s = Sc("ft-transfers", "direct ft, default fill, y split, z custom, burns")
-    f = s.commit("f", "ft", {"args": {"request_ticker": "much"}})
+    f = s.commit("f", "ft", {"args": {"request_ticker": "much", "bitworkc": "0000"}}, prefix="0000")
     s.mine()
     fr = s.reveal("f-r", f, [(3_000_000, P(1))])
     s.mine("3,000,000 units on output 0")
@@ -349,7 +349,8 @@ def scenarios() -> List[Dict[str, Any]]:
     e_bw = s.commit("e-bw", "nft", {"args": {"bitworkc": ""}})
     z_bw = s.commit("z-bw", "nft", {"args": {"bitworkc": 0, "bitworkr": False}})
     i_bw = s.commit("i-bw", "nft", {"args": {"bitworkc": 5}})
-    i1 = s.commit("i1", "nft", {"args": {"i": 1}, "v": "a"})
+    i1 = s.commit("i1", "nft", {"args": {"i": 0}, "v": "a"})
+    i_one = s.commit("i-one", "nft", {"args": {"i": 1}})
     tk = s.commit("tk", "nft", {"args": {"request_ticker": "nope"}})
     rl = s.commit("rl", "dft", {"args": {"request_realm": "nope", "bitworkc": "0000", "mint_amount": 1_000_000,
                                           "mint_height": 0, "max_mints": 5}}, prefix="0000")
@@ -366,18 +367,19 @@ def scenarios() -> List[Dict[str, Any]]:
     s.reveal("z-bw-r", z_bw, [(1_000_000, P(1))])
     s.reveal("i-bw-r", i_bw, [(1_000_000, P(1))])
     i1r = s.reveal("i1-r", i1, [(1_000_000, P(1))])
+    s.reveal("i-one-r", i_one, [(1_000_000, P(1))])
     s.reveal("tk-r", tk, [(1_000_000, P(1))])
     s.reveal("rl-r", rl, [(1_000_000, P(1))])
     s.reveal("two-r", two, [(1_000_000, P(1))])
     s.reveal("bt-r", bt, [(1_000_000, P(1))])
     s.reveal("fl-r", fl, [(1_000_000, P(1))])
     s.reveal("dep-r", dep, [(1_000_000, P(1))])
-    s.mine("'' and 0 are not set (mint); 5 is set and malformed (no mint); i=1 is not immutable; "
+    s.mine("'' and 0 are not set (mint); 5 is set and malformed (no mint); i=0 is not set (a mutable NFT); i=1 is set but not true (no mint); "
            "request_ticker on nft, request_realm on dft, two request_* fields, a boolean or float amount: no mint")
     m = s.commit("m", "mod", {"v": "b"})
     s.mine()
     s.tx(tid("args-mod"), [(f"{m['txid']}:0", m["ss"]), (f"{i1r['txid']}:0", "")], [(1_000_000, P(1))])
-    s.mine("mod applies to the i=1 NFT")
+    s.mine("mod applies to the i=0 NFT")
     s.empty(30)
     m1 = s.commit("m1", "dmt", {"args": {"mint_ticker": "sum"}})
     v1 = s.commit("v1", "dmt", {"args": {"mint_ticker": "sum"}}, extra_outputs=1)
@@ -423,11 +425,14 @@ def scenarios() -> List[Dict[str, Any]]:
     s = Sc("rule-details", "rule bitwork is a string match; a rule with no outputs and no bitwork is refused; "
            "token payments; dmint and rules read at different heights")
     pr = s.commit("pr", "nft", {"args": {"request_realm": "rules", "bitworkc": "0000"}}, prefix="0000")
-    ft = s.commit("ft", "ft", {"args": {"request_ticker": "pay"}})
+    ft = s.commit("ft", "ft", {"args": {"request_ticker": "pay", "bitworkc": "0000"}}, prefix="0000")
+    dd = s.commit("dd", "dft", {"args": {"request_ticker": "minty", "bitworkc": "0000", "mint_amount": 1_000_000,
+                                         "mint_height": 0, "max_mints": 10}}, prefix="0000")
     cn = s.commit("cn", "nft", {"args": {"request_container": "late", "bitworkc": "0000"}}, prefix="0000")
     s.mine()
     prr = s.reveal("pr-r", pr, [(1_000_000, P(1))])
     ftr = s.reveal("ft-r", ft, [(5_000_000, P(7))])
+    s.reveal("dd-r", dd, [(1_000_000, P(1))])
     cnr = s.reveal("cn-r", cn, [(1_000_000, P(1))])
     s.mine()
     rid, fid = f"{pr['txid']}i0", f"{ft['txid']}i0"
@@ -435,6 +440,7 @@ def scenarios() -> List[Dict[str, Any]]:
         {"p": "a[a-z]+", "bitworkc": "0000"},
         {"p": "b[a-z]+"},
         {"p": "t[a-z]+", "o": {P(9): {"v": 1_000_000, "id": fid}}},
+        {"p": "m[a-z]+", "o": {P(9): {"v": 1_000_000, "id": f"{dd['txid']}i0"}}},
     ]}}
     md = s.commit("md", "mod", rules)
     s.mine()
@@ -448,20 +454,30 @@ def scenarios() -> List[Dict[str, Any]]:
     b_free = s.commit("b-free", "nft", {"args": {"request_subrealm": "bcd", "parent_realm": rid, "claim_type": "rule"}})
     t_ok = s.commit("t-ok", "nft", {"args": {"request_subrealm": "tok", "parent_realm": rid, "claim_type": "rule"}})
     t_low = s.commit("t-low", "nft", {"args": {"request_subrealm": "tlow", "parent_realm": rid, "claim_type": "rule"}})
+    t_mnt = s.commit("t-mnt", "nft", {"args": {"request_subrealm": "mnt", "parent_realm": rid, "claim_type": "rule"}})
     s.mine()
     s.reveal("a-eq-r", a_eq, [(1_000_000, P(2))])
     s.reveal("a-ne-r", a_ne, [(1_000_000, P(2))])
     s.reveal("b-free-r", b_free, [(1_000_000, P(2))])
     s.reveal("t-ok-r", t_ok, [(1_000_000, P(2))])
     s.reveal("t-low-r", t_low, [(1_000_000, P(2))])
+    s.reveal("t-mnt-r", t_mnt, [(1_000_000, P(2))])
     s.mine("'abc' declares bitworkc '0000' as the rule says: paid by bitwork; 'axy' declares '00000' (stronger, but a "
            "different string): invalid; 'bcd' matches a rule with no outputs and no bitwork: invalid")
     tok, tlow = f"{t_ok['txid']}i0", f"{t_low['txid']}i0"
     p1 = s.tx(tid("rd-pay-ok"), [(f"{ftr['txid']}:0", "")],
               [(1_000_000, P(9)), (4_000_000, P(7)), (0, d.payment_marker_script(0x70, d.parse_compact_id(tok)).hex())])
-    s.tx(tid("rd-pay-low"), [(f"{p1['txid']}:1", "")],
+    p2 = s.tx(tid("rd-pay-low"), [(f"{p1['txid']}:1", "")],
               [(400_000, P(9)), (3_600_000, P(7)), (0, d.payment_marker_script(0x70, d.parse_compact_id(tlow)).hex())])
+    mc = s.commit("mc", "dmt", {"args": {"mint_ticker": "minty"}})
     s.mine("token payments: 1,000,000 units moved onto the payee output pays 'tok'; 400,000 units do not pay 'tlow'")
+    abc = d.parse_compact_id(f"{a_eq['txid']}i0")
+    s.tx(tid("rd-pay-two"), [(f"{p2['txid']}:1", "")],
+         [(1_000_000, P(9)), (2_600_000, P(7)), (0, d.payment_marker_script(0x70, abc).hex()),
+          (0, d.payment_marker_script(0x70, d.parse_compact_id(tlow)).hex())])
+    s.reveal("mc-r", mc, [(1_000_000, P(9)), (0, d.payment_marker_script(0x70, d.parse_compact_id(f"{t_mnt['txid']}i0")).hex())])
+    s.mine("only the first marker counts: it names 'abc' (paid by bitwork), so 1,000,000 units do not pay 'tlow'; "
+           "a dmt minting 1,000,000 units onto the payee output does not pay 'mnt': only units the transfer moved count")
     s.empty(30)
     # container whose dmint arrives in the same block as an item commit
     cid = f"{cn['txid']}i0"
@@ -484,11 +500,48 @@ def scenarios() -> List[Dict[str, Any]]:
     s.empty(30)
     out.append(s.out())
 
+    # 15 ----------------------------------------------------------------- rules that follow upstream (0.2.4)
+    s = Sc("upstream-match", "ticker bitwork for ft, args.i, empty request names, events on immutable NFTs, "
+           "the first FT of an event")
+
+    def order_differs(k: int) -> bool:
+        a, b = tid(s.name + f"fa{k}", "0000"), tid(s.name + f"fb{k}", "0000")
+        return (a < b) != (d.parse_compact_id(a + "i0") < d.parse_compact_id(b + "i0"))
+
+    k = next(k for k in range(200) if order_differs(k))
+    free = s.commit("free", "ft", {"args": {"request_ticker": "free"}})
+    weak = s.commit("weak", "ft", {"args": {"request_ticker": "weak", "bitworkc": "000"}}, prefix="000")
+    im = s.commit("im", "nft", {"args": {"i": True}, "v": 1})
+    mu = s.commit("mu", "nft", {"args": {"i": 0}, "v": 2})
+    i_one = s.commit("i-one", "nft", {"args": {"i": 1}})
+    i_str = s.commit("i-str", "nft", {"args": {"i": "yes"}})
+    e_realm = s.commit("e-realm", "nft", {"args": {"request_realm": ""}})
+    e_cont = s.commit("e-cont", "nft", {"args": {"request_container": ""}})
+    fa = s.commit(f"fa{k}", "ft", {"args": {"request_ticker": "aaa", "bitworkc": "0000"}}, prefix="0000")
+    fb = s.commit(f"fb{k}", "ft", {"args": {"request_ticker": "bbb", "bitworkc": "0000"}}, prefix="0000")
+    s.mine("commits")
+    for lbl, c in (("free", free), ("weak", weak), ("i-one", i_one), ("i-str", i_str), ("e-realm", e_realm), ("e-cont", e_cont)):
+        s.reveal(lbl + "-r", c, [(1_000_000, P(1))])
+    imr = s.reveal("im-r", im, [(1_000_000, P(1))])
+    mur = s.reveal("mu-r", mu, [(1_000_000, P(1))])
+    far = s.reveal("fa-r", fa, [(1_000_000, P(1))])
+    fbr = s.reveal("fb-r", fb, [(1_000_000, P(1))])
+    s.mine("an ft with no bitworkc or with 3 digits claims no ticker (no mint); i=1 and i='yes' are set but not true "
+           "(no mint); i=0 is not set (a mutable NFT); an empty request_realm or request_container (no mint)")
+    mg = s.tx(tid("um-merge"), [(f"{far['txid']}:0", ""), (f"{fbr['txid']}:0", "")], [(2_000_000, P(2))])
+    ev = s.commit("ev", "evt", {"msg": "both"})
+    s.mine("both tokens land on one output: the second finds no output after the first, so both fill from output 0")
+    s.tx(tid("um-evt"), [(f"{ev['txid']}:0", ev["ss"]), (f"{mg['txid']}:0", ""), (f"{imr['txid']}:0", ""),
+                          (f"{mur['txid']}:0", "")], [(2_000_000, P(3)), (1_000_000, P(4)), (1_000_000, P(5))])
+    s.mine("the event goes on the mutable NFT but not the immutable one, and on the FT that is first in 36-byte id "
+           "order (here not the first in compact-id text order)")
+    out.append(s.out())
+
     return out
 
 
 def main() -> None:
-    doc = {"spec": "datomicals ledger", "version": "0.2.0",
+    doc = {"spec": "datomicals ledger", "version": "0.2.4",
            "note": "Apply each step in order to a fresh indexer with the given activation height. "
                    "A step is a block or a rewind of the tip block. 'expect' is the canonical snapshot "
                    "(reference/ledger.py Ledger.snapshot) after that step.",

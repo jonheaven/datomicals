@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.4 (2026-12-01)
+
+Rules brought back in line with atomicals-electrumx `8df2374`, found by reading it against this spec. These are consensus rules, hence the version. None of them has been used on mainnet so far: by block 6,481,000 the only Datomicals operations were two `dft` deploys (`zoomies`, `suchwork`) and one `dmt`.
+
+- §8.2, §9.3, §10.2: a direct `ft` needs `bitworkc` with 4+ hex digits, like every ticker claim. Upstream sets `is_name_type_require_bitwork` for any `request_ticker`. The text said `ft` needs none "as upstream", which let anyone take any ticker for free.
+- §10.5: token payments count only units the transfer put on the output, not units a `dmt` in the same transaction minted there (upstream checks `ft_output_blueprint`). This reverses the 0.2.3 wording, which followed the reference instead of upstream; the reference is fixed.
+- §10.5: only the first payment marker in a transaction counts, as upstream's `get_atomical_id_for_payment_marker_if_found`.
+- §12.2, §18: `evt` records nothing on an immutable NFT, as upstream. The FT that gets the event is the first in input order and then 36-byte id order (not compact-id text order), and only when the transfer places FT units.
+- §9.1, §5.1: an `args.i` that is set but not `true` (`1`, `"yes"`) makes an `nft`, `ft` or `dft` invalid, as upstream. The `args-rules` scenario used to expect `i: 1` to mint a mutable NFT.
+- §9.1, §5.1: an `nft` whose `request_realm`, `request_subrealm`, `request_container` or `request_dmitem` is `""` is invalid, as upstream.
+- Appendix A23: upstream reads `z` keys and amounts with `int()`; this spec does not (already the rule, now listed).
+- `ledger.json`: new scenario `upstream-match`; `rule-details` gains a payment by a `dmt` and a transaction with two markers; the `ft` mints in `ft-transfers` and `rule-details` now carry bitwork. Pitfalls P23 and P24.
+
 ## 0.2.3 (2026-12-01)
 
 Rule patterns (§10.6) now have one reading in every implementation, which is a consensus rule, hence the version. Fixes from building a second indexer (The Doginals Explorer). No payload on mainnet so far reads differently: its block fingerprints match dogex from 6,479,550, for example `521da4e93ddf94ef3fb3c769074153b94c7f93b7a27752aa50dd1a1068faf12a` at block 6,480,889. dogex reads patterns this way since jonheaven/dogex@aa121a6909d29fddae0bc1682e099874882f12d8.

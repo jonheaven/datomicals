@@ -6,7 +6,7 @@ Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a
 
 | | |
 | --- | --- |
-| Status | **Experimental draft v0.2.3.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
+| Status | **Experimental draft v0.2.4.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
 | Normative spec | [spec.md](spec.md) (processing order §18, pitfalls §19, design decisions §20) |
 | Porting notes | [PORTING.md](PORTING.md): what changed from Bitcoin Atomicals and why |
 | Envelope | P2SH scriptSig `"atom" <op> <CBOR chunks…> <sig> <redeem>`, with the content-binding committed lock |
