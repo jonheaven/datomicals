@@ -1,6 +1,6 @@
 # Datomicals specification
 
-Version 0.2.4 (draft). Status: **experimental. Mainnet activation is fixed at block 6,479,550 (§2).**
+Version 1.0. Status: **Mainnet activation is fixed at block 6,479,550 (§2).**
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. Sections marked *(informative)* are not rules.
 
@@ -176,8 +176,8 @@ Rule C7 also means the output keys in `y`/`z` maps (§11) and the script keys in
 **Value conventions.** Once decoded, the rules in this document read values like this:
 
 - An *integer* is a major type 0 or 1 value. `true`, `false` and floats are never integers, even though upstream Python treats `True` as 1.
-- A *boolean* is `true` or `false` only. `args.i` makes an NFT immutable only when it is exactly `true`.
-- An optional field is **not set** when it is absent or *falsy*: `null`, `false`, `0`, `0.0`, `""`, empty bytes, an empty array or an empty map. This copies upstream's Python `if not value` tests. It applies to `bitworkc`, `bitworkr`, `mint_bitworkc`, `mint_bitworkr`, `parents` and every `request_*` field. For example `"bitworkc": ""` means no bitwork, but `"bitworkc": 5` is set and malformed, so the mint is invalid.
+- A *boolean* is `true` or `false` only. `args.i` makes an NFT immutable only when it is exactly `true`; set to anything else, it makes the mint invalid (§9.1).
+- An optional field is **not set** when it is absent or *falsy*: `null`, `false`, `0`, `0.0`, `""`, empty bytes, an empty array or an empty map. This copies upstream's Python `if not value` tests. It applies to `bitworkc`, `bitworkr`, `mint_bitworkc`, `mint_bitworkr`, `parents`, `i` and every `request_*` field. For example `"bitworkc": ""` means no bitwork, but `"bitworkc": 5` is set and malformed, so the mint is invalid. One exception, as upstream: on an `nft`, `request_realm`, `request_subrealm`, `request_container` or `request_dmitem` equal to the empty string `""` makes the mint invalid (§9.1).
 - Fields not listed for an op are ignored.
 
 A payload that breaks any of these rules makes the operation invalid. The transaction is then processed as if input 0 had no envelope. Atomicals already on its inputs still move under the §11 default rules.
@@ -249,7 +249,7 @@ Vectors: [vectors/bitwork.json](vectors/bitwork.json).
 
 ### 8.2 Name mints
 
-`request_realm`, `request_container` and `request_ticker` (in `dft`) MUST carry `bitworkc` with a prefix of at least 4 hex digits.
+`request_realm`, `request_container` and `request_ticker` (in `ft` and in `dft`) MUST carry `bitworkc` with a prefix of at least 4 hex digits. Every ticker claim needs it, as upstream requires for any mint with `request_ticker`; without it anyone could take any ticker for free with a direct `ft`.
 
 ### 8.3 Grinding on Dogecoin *(informative)*
 
@@ -304,7 +304,7 @@ A mint (`nft`, `ft`, `dft`, `dmt`) is checked in this order. The first failed ch
 6. If a `request_*` field is set, then `reveal_height − commit_height ≤ NAME_WINDOW` and `commit_vout = 0`. The vout rule is upstream's `COMMITZ` upgrade.
 7. The op's own rules: §9.2 to §9.5 and §10.
 
-`args.i = true` (exactly `true`) makes an NFT **immutable**: `mod` cannot change it. Realms, subrealms, containers and FTs MUST NOT be immutable, and a mint that asks for this is invalid. Container items may be immutable, and must be when their container says so (§10.7).
+`args.i = true` (exactly `true`) makes an NFT **immutable**: `mod` cannot change it, and `evt` records no event on it. For `nft`, `ft` and `dft`, an `args.i` that is set (§5.1) but not `true`, such as `1` or `"yes"`, makes the mint invalid, as upstream. An `nft` with `request_realm`, `request_subrealm`, `request_container` or `request_dmitem` equal to `""` is invalid too. Realms, subrealms, containers and FTs MUST NOT be immutable, and a mint that asks for this is invalid. Container items may be immutable, and must be when their container says so (§10.7).
 
 The commit outpoint cannot produce two atomicals, because an outpoint is spent once.
 
@@ -316,7 +316,7 @@ The new NFT sits on output 0. Its `init` state is the payload minus `args`.
 
 ### 9.3 Direct FT (`ft`)
 
-`args.request_ticker` MUST be set and MUST be a ticker (§10.1), and no other `request_*` field may be set. The supply is the value of output 0 in koinu, all of it on output 0. The ticker follows the name rules (§10.2): an `ft` whose claim is behind an earlier commit is not created at all. `ft` needs no bitwork (only `dft` does, §8.2), as upstream.
+`args.request_ticker` MUST be set and MUST be a ticker (§10.1), and no other `request_*` field may be set. The supply is the value of output 0 in koinu, all of it on output 0. The ticker follows the name rules (§10.2): an `ft` whose claim is behind an earlier commit is not created at all. Like every ticker claim, an `ft` needs `bitworkc` with at least 4 hex digits (§8.2), as upstream.
 
 ### 9.4 Deploy (`dft`)
 
@@ -372,7 +372,7 @@ Vectors: [vectors/names.json](vectors/names.json).
 
 ### 10.2 First-is-first by commit (realms, containers, tickers)
 
-A name claim (`request_realm` or `request_container` on `nft`, `request_ticker` on `ft` or `dft`) is valid only if `reveal_height − commit_height ≤ NAME_WINDOW`, its commit is at vout 0 (§9.1), the name has the right syntax (§10.1), the mint is not immutable, and, for realms, containers and `dft`, it has `bitworkc` (§8.2). Claims on the same name are ordered by their **commit**: `commit_height`, then the commit's tx index, then `commit_vout`.
+A name claim (`request_realm` or `request_container` on `nft`, `request_ticker` on `ft` or `dft`) is valid only if `reveal_height − commit_height ≤ NAME_WINDOW`, its commit is at vout 0 (§9.1), the name has the right syntax (§10.1), the mint is not immutable, and it has `bitworkc` with at least 4 hex digits (§8.2): realms, containers and tickers, for `ft` and `dft` alike. Claims on the same name are ordered by their **commit**: `commit_height`, then the commit's tx index, then `commit_vout`.
 
 - When a claim is processed and an already recorded claim for the same name has an earlier commit, the new mint is **invalid**. No atomical is created.
 - Otherwise the mint is created and recorded as a claim. A claim revealed later can still displace one revealed earlier when its commit is earlier. That is why the window exists.
@@ -431,7 +431,7 @@ How an indexer reads payments, for each transaction, **after** its mint and tran
    2. the id MUST be an existing atomical whose subtype is `subrealm` (kind `0x70`) or `dmitem` (kind `0x64`), recorded as a candidate under its parent and name;
    3. the candidate MUST be rule-based with an `o` map (not "parent" or "bitwork");
    4. the block height MUST be ≤ the candidate's `commit_height + SUBNAME_PAYMENT_WINDOW`;
-   5. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction put on that output are ≥ `v`. That is the output as §18 step 7 leaves it: units the transfer moved there, and units a `dmt` in this same transaction minted there. Units already on an input do not count; they must be moved (or minted) onto the output by this transaction;
+   5. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction's transfer (§11, §18 step 5) put on that output are ≥ `v`. Units already on an input do not count; they must be moved onto the output by this transaction. Units a `dmt` in this same transaction mints onto the output do not count either: upstream checks the transfer's colouring only;
    6. if all hold, the payment is recorded at this height.
 
 A transaction therefore pays for at most one candidate, and one payment output can never satisfy two candidates' `o` maps. This is upstream's rule (`get_atomical_id_for_payment_marker_if_found` returns the first marker). Earlier versions of this spec read every marker in a transaction; v0.2.4 corrects this from `ACTIVATION_HEIGHT`. A scan of every block from 6,479,550 to 6,481,061 found no `0xD3` marker at all, so no recorded result changes. Dogecoin Core relays only one `OP_RETURN` per transaction (§16), so a second marker needs a miner's help anyway. Vectors: [vectors/ledger.json](vectors/ledger.json) `payment-markers`.
@@ -563,7 +563,7 @@ This matches upstream `calculate_latest_state_from_mod_history`. Vectors: [vecto
 
 ### 12.2 `evt`
 
-The payload is stored as an event on every NFT this transaction moves, and on the first FT it moves (as in Atomicals). Events never change state.
+The payload is stored as an event on every NFT this transaction moves that is not immutable, and on the first FT it moves (as in Atomicals). The first FT is the first in input order and, within one input, in 36-byte id order; it gets the event only when the transfer puts units of some FT on an output. Events never change state.
 
 ### 12.3 `sl`
 
@@ -660,12 +660,12 @@ For each block at height `H ≥ ACTIVATION_HEIGHT`:
    3. **Mint.** If the op is `nft`, `ft`, `dft` or `dmt`, run §9 and §10. A successful `nft`/`ft`/`dft` gets the next number. Remember the minted id and units for step 7 (an NFT counts as 1 unit; a `dft` deploy mints nothing).
    4. **State.** Work out the *moving NFTs*: the NFTs taken in step 1, without duplicates, sorted by 36-byte id.
       - `mod`: store the payload as an update on each moving NFT that is not immutable and not sealed.
-      - `evt`: store the payload as an event on each moving NFT, and on the first FT found when walking the inputs in order (and, within one input, the FTs by compact id as text).
+      - `evt`: store the payload as an event on each moving NFT that is not immutable. After step 5, if the transfer put units of any FT on an output, also store it on the first FT found when walking the inputs in order (and, within one input, the FTs in 36-byte id order, as upstream's FIFO list).
       - `dat`: store the payload under the commit's id.
    5. **Transfer.** Run §11 over the atomicals from step 1. The op passed to the transfer rules is the recognised op only when it is `x`, `y`, `z` or `sl`; the payload is passed for `y` and `z`. Every other case, including a failed mint, uses the default rules.
    6. **Seal.** For `sl`, mark each moving NFT sealed at `(H, txid)`.
    7. **Outputs.** For each output, the new atomicals are the transfer result. On output 0, add the atomical minted in step 3; if the transfer already put units of that same id there (only possible for a `dmt`), the minted amount **replaces** them. Record each output that ends up with at least one atomical.
-   8. **Payments.** Run §10.5, using the outputs from step 7.
+   8. **Payments.** Run §10.5, using the transfer's placements from step 5 (not units minted in step 3).
    9. **Fingerprint list.** Add the txid if step 2 recognised a payload, step 1 found atomicals, or step 8 recorded a payment.
 3. **Fingerprint.** Compute `fp(H)` (§13).
 
@@ -704,6 +704,8 @@ These are the mistakes that are easy to make. Each one is covered by a vector.
 | P25 | Requiring continuation *j* to spend commit vout *j* | Join parts in input order; any outputs of the same commit tx, in any order (§4.4) | `ledger.json` envelope-adversarial |
 | P26 | Reading routing values loosely: negative, above `int64`, floats, `true`, keys like `"01"` | Integers only, held without loss; keys are plain decimal (§11.4); out-of-range outputs are not usable | `transfers.json` routing and deviation cases |
 | P27 | Undoing a block without restoring name candidates and payments | The runner-up becomes the candidate again; a rewound payment is gone (§13) | `ledger.json` name-races, payment-markers |
+| P28 | Letting a direct `ft` claim a ticker without bitwork | Every ticker claim needs `bitworkc` of 4+ hex digits (§8.2) | `ledger.json` upstream-match |
+| P29 | Counting units a `dmt` mints onto the payee output as a payment | Only the units the transfer put there count (§10.5) | `ledger.json` rule-details |
 
 ## 20. Design decisions *(informative)*
 
@@ -754,7 +756,7 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | A20 | Booleans as integers | `True` counts as 1 where an integer is needed | Booleans are never integers (§5.1) |
 | A21 | Stray `request_*` | Mostly ignored when it does not belong to the op | The mint is invalid (§7) |
 | A22 | Perpetual parameters | `bv` has no upper length; parameters checked as upstream code does | `bv` 4–64 digits; `bci`/`bri` present but not integers is invalid; `maxg` 1..21,000,000 (§8.4) |
-| A23 | `y`/`z` output keys | Python `int()` (accepts `"01"`, `" 1"`, `"+1"`); a `z` spec that is not a map raises an error | Plain decimal, at most 5 digits, no leading zeros (§11.4); anything else is ignored |
+| A23 | `z` (custom colouring) keys and amounts | Keys and values go through Python `int()`: `"01"`, `" 1"`, `"+1"` and `"1_0"` are output keys; `true`, `"100"` and `5.9` (as 5) are amounts | Keys are decimal text without leading zeros, amounts are integers > 0; anything else is ignored (§11.4, §5.1) |
 | A24 | Txid malleability | Witness data is outside the txid | The scriptSig is inside the txid; relay-only rules (minimal pushes, low-S) can be broken by a miner, which can make an envelope unreadable or change a txid (§4.2) |
 
 Everything else (ids, op names, bitwork matching, perpetual mode, dft/dmt rules, name ordering and status walks, NFT and FT routing, `mod` folding, seals, containers and items) is intended to be the same as Atomicals. Section 20 gives the reason for each row. Where this text and atomicals-electrumx disagree outside this table, it is a bug in this text. Please report it.

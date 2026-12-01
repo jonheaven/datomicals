@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0 (2026-12-01)
+
+First stable version. The 0.2.x numbers were drafts; nothing on mainnet depended on them (by block 6,481,000 the only Datomicals operations were the `zoomies` and `suchwork` `dft` deploys and one `dmt`), so these corrections are made before 1.0 rather than as a compatibility break. Rules brought back in line with atomicals-electrumx `8df2374`, found by reading it against this spec; credit to @reallyshadydev (PR #2).
+
+- §8.2, §9.3, §10.2: a direct `ft` needs `bitworkc` with 4+ hex digits, like every ticker claim. Upstream sets `is_name_type_require_bitwork` for any `request_ticker`. The text said `ft` needs none "as upstream", which let anyone take any ticker for free.
+- §10.5: token payments count only units the transfer put on the output, not units a `dmt` in the same transaction minted there (upstream checks `ft_output_blueprint`). This reverses the 0.2.3 wording, which followed the reference instead of upstream; the reference is fixed.
+- §12.2, §18: `evt` records nothing on an immutable NFT, as upstream. The FT that gets the event is the first in input order and then 36-byte id order (not compact-id text order), and only when the transfer places FT units.
+- §9.1, §5.1: an `args.i` that is set but not `true` (`1`, `"yes"`) makes an `nft`, `ft` or `dft` invalid, as upstream. The `args-rules` scenario used to expect `i: 1` to mint a mutable NFT.
+- §9.1, §5.1: an `nft` whose `request_realm`, `request_subrealm`, `request_container` or `request_dmitem` is `""` is invalid, as upstream.
+- Appendix A23: now spells out the `z` key and amount differences (`"01"`, `" 1"`, `"+1"`, `"1_0"`, `true`, `"100"`, `5.9`). No behaviour change.
+- `ledger.json`: new scenario `upstream-match` (18 scenarios); `rule-details` gains a payment by a `dmt`; the `ft` mints in `ft-transfers` and `rule-details` now carry bitwork. Pitfalls P28 and P29.
+- The first-marker rule from this PR was already in 0.2.4.
+
 ## 0.2.4 (2026-12-01)
 
 Hardening after a review of edge cases. One consensus correction (payments), which changes no recorded result, plus clarifications and many new negative vectors.

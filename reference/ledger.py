@@ -227,17 +227,22 @@ class Ledger:
                 if not r["immutable"] and r["sealed"] is None:
                     self.mods.setdefault(a, []).append((height, ti, copy.deepcopy(payload)))
         elif op == "evt":
-            targets = list(moving_nfts)
-            fts = [h.id for i in sorted(held) for h in held[i] if h.kind == "FT"]
-            if fts:
-                targets.append(fts[0])
-            for a in targets:
-                self.events.setdefault(a, []).append((height, ti, copy.deepcopy(payload)))
+            # as upstream: not on immutable NFTs
+            for a in moving_nfts:
+                if not self.atomicals[a]["immutable"]:
+                    self.events.setdefault(a, []).append((height, ti, copy.deepcopy(payload)))
         elif op == "dat":
             aid = f"{env['commit_txid']}i{env['commit_vout']}"
             self.dat[aid] = {"height": height, "txid": txid, "payload": payload}
         # 5. transfers
         tr = d.transfer(held, outs, op if op in ("x", "y", "z", "sl") else None, payload if op in ("y", "z") else None)
+        if op == "evt":
+            # the first FT: inputs in order, then 36-byte id order (upstream's FIFO list), and only
+            # when this transfer puts FT units on an output
+            fts = [a for i in sorted(held) for a in sorted({h.id for h in held[i] if h.kind == "FT"}, key=d.parse_compact_id)]
+            placed = any(self.atomicals[a]["type"] == "FT" for o in tr.outputs.values() for a in o)
+            if fts and placed:
+                self.events.setdefault(fts[0], []).append((height, ti, copy.deepcopy(payload)))
         for a in tr.sealed:
             self.atomicals[a]["sealed"] = {"height": height, "txid": txid}
         new_atoms: Dict[int, Dict[str, int]] = {}
@@ -255,7 +260,8 @@ class Ledger:
         if tr.burned:
             log["burned"] = dict(sorted(tr.burned.items()))
         # 6. payments (0xD3)
-        paid = self._payments(tx, height, op, new_atoms)
+        # token payments count what the transfer moved there, not what a dmt minted (§10.5)
+        paid = self._payments(tx, height, op, tr.outputs)
         if paid:
             log["payments"] = paid
         touched = recognised or bool(held) or bool(paid)
@@ -284,6 +290,8 @@ class Ledger:
             return fail("more than one request_*")
         req = reqs[0] if reqs else None
         immutable = args.get("i") is True
+        if op in ("nft", "ft", "dft") and not falsy(args.get("i")) and not immutable:
+            return fail("args.i is set but not true")
         parents = opt(args, "parents")
         if parents is not None:
             if not isinstance(parents, dict):
@@ -316,6 +324,8 @@ class Ledger:
         after: List = []   # state writes once the mint is certain
 
         if op == "nft":
+            if any(args.get(k) == "" for k in ("request_realm", "request_subrealm", "request_container", "request_dmitem")):
+                return fail("empty request_* name")
             if req == "request_ticker":
                 return fail("request_ticker on nft")
             if req in ("request_realm", "request_container"):
@@ -402,9 +412,10 @@ class Ledger:
             if immutable:
                 return fail("immutable ft")
             rec["type"] = "FT"
+            # every ticker claim needs bitworkc, the direct ft too (upstream's is_name_type_require_bitwork)
+            if not need_name_bitwork():
+                return fail("name needs bitworkc >= 4 hex digits")
             if op == "dft":
-                if not need_name_bitwork():
-                    return fail("name needs bitworkc >= 4 hex digits")
                 ma, mh, mm = args.get("mint_amount"), args.get("mint_height"), args.get("max_mints")
                 if not is_int(ma) or not d.DFT_MINT_AMOUNT_MIN <= ma <= d.DFT_MINT_AMOUNT_MAX:
                     return fail("bad mint_amount")
@@ -510,7 +521,7 @@ class Ledger:
         return {"ok": True, "id": lead, "units": dft["mint_amount"], "mint_index": count}
 
     # ------------------------------------------------------------------ payments (spec §10.5)
-    def _payments(self, tx, height, op, new_atoms) -> List[Dict[str, Any]]:
+    def _payments(self, tx, height, op, moved) -> List[Dict[str, Any]]:
         if op == "y":
             return []
         done = []
@@ -542,7 +553,7 @@ class Ledger:
                 for i, o2 in enumerate(tx["outputs"]):
                     if o2["script"] != script_hex:
                         continue
-                    have = new_atoms.get(i, {}).get(tok, 0) if tok else o2["value"]
+                    have = moved.get(i, {}).get(tok, 0) if tok else o2["value"]
                     if have >= need:
                         hit = True
                         break
