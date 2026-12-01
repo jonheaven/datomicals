@@ -166,6 +166,8 @@ def parse_pushes(script: bytes) -> Optional[List[bytes]]:
             data = bytes([op - OP_1 + 1])
         else:
             return None
+        if len(data) > MAX_SCRIPT_ELEMENT_SIZE:
+            return None  # above the 520-byte element limit: not a valid push (dogex does the same)
         out.append(data)
     # minimality: re-encode and compare
     if b"".join(push(d) for d in out) != script:

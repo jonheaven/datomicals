@@ -514,10 +514,15 @@ class Ledger:
         if op == "y":
             return []
         done = []
-        for vo, out in enumerate(tx["outputs"]):
-            m = d.parse_payment_marker(bytes.fromhex(out["script"]))
-            if m is None:
-                continue
+        # Only the first output that is a payment marker is read (upstream
+        # get_atomical_id_for_payment_marker_if_found). Later markers are ignored,
+        # so one transaction pays for at most one candidate.
+        marker = None
+        for out in tx["outputs"]:
+            marker = d.parse_payment_marker(bytes.fromhex(out["script"]))
+            if marker is not None:
+                break
+        for m in [marker] if marker is not None else []:
             kind, id36 = m
             cid = d.compact_id(id36)
             if cid in self.payments:

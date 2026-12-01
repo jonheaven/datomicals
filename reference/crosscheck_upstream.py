@@ -23,7 +23,15 @@ from electrumx.lib import atomicals_blueprint_builder as bb  # noqa: E402
 from electrumx.lib import util_atomicals as ua  # noqa: E402
 
 import cases  # noqa: E402
+import cbor_strict  # noqa: E402
 import datomicals as d  # noqa: E402
+
+
+def _payload(case):
+    """The case's payload; routing cases carry strict CBOR (decoded as an indexer would)."""
+    if "cbor_payload" in case:
+        return d.decode_payload(cbor_strict.dumps(case["cbor_payload"]))
+    return case.get("payload")
 
 
 class _Out:
@@ -53,7 +61,7 @@ def upstream_transfer(case):
             spent[idx].append({"atomical_id": raw, "data_value": {"sat_value": units, "atomical_value": units}})
     outs = [_Out(x["value"], bytes.fromhex(x["script"])) for x in case["outputs"]]
     op = case.get("op")
-    ops = {"op": op, "input_index": 0, "payload": case.get("payload", {})} if op else {}
+    ops = {"op": op, "input_index": 0, "payload": _payload(case) or {}} if op else {}
     b = bb.AtomicalsTransferBlueprintBuilder(_Log(), spent, ops, b"\x00" * 32, _Tx(outs),
                                              lambda i, c: {"type": kinds[i]}, True, True)
     res = {}
@@ -74,7 +82,7 @@ def upstream_transfer(case):
 def ours_transfer(case):
     inputs = {i: [d.HeldAtomical(a, k, u) for a, k, u in items] for i, items in case["inputs"].items()}
     outs = [d.TxOut(x["value"], bytes.fromhex(x["script"])) for x in case["outputs"]]
-    r = d.transfer(inputs, outs, case.get("op"), case.get("payload"))
+    r = d.transfer(inputs, outs, case.get("op"), _payload(case))
     return r.as_json()["outputs"], sorted(r.sealed)
 
 

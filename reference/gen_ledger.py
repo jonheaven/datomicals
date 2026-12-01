@@ -484,11 +484,115 @@ def scenarios() -> List[Dict[str, Any]]:
     s.empty(30)
     out.append(s.out())
 
+    # 15 ----------------------------------------------------------------- 0xD3: first marker only, payment reorg
+    s = Sc("payment-markers", "only the first 0xD3 marker in a transaction is read; a payment undone by a reorg")
+    pr = s.commit("pr", "nft", {"args": {"request_realm": "pays", "bitworkc": "0000"}}, prefix="0000")
+    s.mine()
+    prr = s.reveal("pr-r", pr, [(1_000_000, P(1))])
+    s.mine()
+    rid = f"{pr['txid']}i0"
+    pay_spk = P(9)
+    md = s.commit("md", "mod", {"subrealms": {"rules": [{"p": "[a-z]{3,10}", "o": {pay_spk: {"v": 5_000_000}}}]}})
+    s.mine()
+    s.tx(tid("pm-mod"), [(f"{md['txid']}:0", md["ss"]), (f"{prr['txid']}:0", "")], [(1_000_000, P(1))])
+    s.mine("realm holder publishes a 5 DOGE rule")
+    s.empty(30)
+    cands = {n: s.commit(n, "nft", {"args": {"request_subrealm": n, "parent_realm": rid, "claim_type": "rule"}})
+             for n in ("one", "two", "three")}
+    s.mine()
+    for n, c in cands.items():
+        s.reveal(n + "-r", c, [(1_000_000, P(2))])
+    s.mine("three rule claims wait for payment")
+    sid = {n: f"{c['txid']}i0" for n, c in cands.items()}
+    mk_marker = lambda cid: d.payment_marker_script(0x70, d.parse_compact_id(cid)).hex()
+    s.tx(tid("pm-two-markers"), [(s.fund(), "")],
+         [(5_000_000, pay_spk), (0, mk_marker(sid["one"])), (0, mk_marker(sid["two"]))])
+    s.mine("one 5 DOGE payment with markers for 'one' then 'two': only the first marker is read, so only 'one' is paid")
+    s.tx(tid("pm-first-invalid"), [(s.fund(), "")],
+         [(5_000_000, pay_spk), (0, mk_marker(rid)), (0, mk_marker(sid["two"]))])
+    s.mine("the first marker names the realm itself (not a candidate): no payment, and the second marker is not read")
+    s.tx(tid("pm-after-dogetag"), [(s.fund(), "")],
+         [(0, "6a" + "04" + b"wow!".hex()), (5_000_000, pay_spk), (0, mk_marker(sid["two"]))])
+    s.mine("an ordinary Dogetag OP_RETURN before the marker is not a marker: 'two' is paid")
+    s.rewind("reorg the block that paid 'two': 'two' is unpaid again, 'one' stays paid")
+    s.mine("the replacement block has no payment")
+    s.tx(tid("pm-two-again"), [(s.fund(), "")], [(5_000_000, pay_spk), (0, mk_marker(sid["two"]))])
+    s.mine("'two' paid again in a later block")
+    s.empty(30)
+    out.append(s.out())
+
+    # 16 ----------------------------------------------------------------- name races: same-block tie, reorg
+    s = Sc("name-races", "same-block commits are ordered by tx index; a multi-block reorg restores the runner-up")
+    tb = s.commit("tie-b", "nft", {"args": {"request_realm": "tie", "bitworkc": "0000"}}, prefix="0000")
+    ta = s.commit("tie-a", "nft", {"args": {"request_realm": "tie", "bitworkc": "0000"}}, prefix="0000")
+    s.mine("two commits for 'tie' in one block: tie-b at tx index 0, tie-a at tx index 1")
+    s.reveal("tie-a-r", ta, [(1_000_000, P(1))])
+    s.reveal("tie-b-r", tb, [(1_000_000, P(2))])
+    s.mine("both reveal in one block (tie-a first): tie-b wins on the commit's tx index, not the reveal order")
+    ra = s.commit("race-a", "nft", {"args": {"request_realm": "race", "bitworkc": "0000"}}, prefix="0000")
+    s.mine("A commits 'race'")
+    rb = s.commit("race-b", "nft", {"args": {"request_realm": "race", "bitworkc": "0000"}}, prefix="0000")
+    s.mine("B commits 'race' one block later")
+    s.reveal("race-b-r", rb, [(1_000_000, P(2))])
+    s.mine("B reveals first: B is the candidate")
+    s.reveal("race-a-r", ra, [(1_000_000, P(1))])
+    s.mine("A reveals: A's earlier commit takes the name")
+    s.mine()
+    s.mine()
+    s.rewind("reorg, depth 1")
+    s.rewind("reorg, depth 2")
+    s.rewind("reorg, depth 3: A's reveal is gone, B is the candidate again")
+    s.empty(31)
+    out.append(s.out())
+
+    # 17 ----------------------------------------------------------------- adversarial envelopes
+    s = Sc("envelope-adversarial", "continuation gap, unrelated P2SH input, continuation order chosen at reveal, "
+           "non-minimal push re-encoded after signing")
+    def part(op, chunks):
+        pushes = d.envelope_pushes(op, chunks)
+        red = d.build_committed_redeem(PK, pushes)
+        return (b"".join(d.push(q) for q in pushes) + d.push(SIG) + d.push(red)).hex(), d.p2sh_script(red).hex()
+    whole = cbor_strict.dumps({"args": {"nonce": 17}})
+    g0, g2 = part("nft", [whole]), part("+", [bytes.fromhex("00")])
+    gap = tid("adv-gap-commit")
+    s.tx(gap, [(s.fund(), "")], [(1_000_000, g0[1]), (1_000_000, g2[1]), (1_000_000, g2[1])])
+    nogap = tid("adv-nogap-commit")
+    s.tx(nogap, [(s.fund(), "")], [(1_000_000, g0[1]), (1_000_000, g2[1])])
+    other = tid("adv-other-commit")
+    s.tx(other, [(s.fund(), "")], [(1_000_000, g2[1])])
+    m = s.commit("m-target", "nft", {"args": {"nonce": 18}})
+    s.mine("commits; input-0 part is a whole CBOR map, the '+' part adds one byte")
+    s.tx(tid("adv-gap"), [(f"{gap}:0", g0[0]), (s.fund(), ""), (f"{gap}:2", g2[0])], [(1_000_000, P(1))])
+    s.tx(tid("adv-nogap"), [(f"{nogap}:0", g0[0]), (f"{nogap}:1", g2[0])], [(1_000_000, P(1))])
+    s.mine("gap: collection stops at the plain input 1, payload is input 0 alone and mints; "
+           "no gap: the '+' byte is joined, trailing bytes, no op")
+    s.tx(tid("adv-foreign"), [(f"{m['txid']}:0", m["ss"]), (f"{other}:0", g2[0])], [(1_000_000, P(4))])
+    s.mine("input 1 is a valid '+' envelope from another commit tx: not joined, the payload is input 0 alone and mints")
+    n = s.commit("n", "nft", {"args": {}})
+    hdr = bytes.fromhex("a1646c69737482")  # {"list": [ ... 2 items
+    o0, o1, o2 = part("mod", [hdr]), part("+", [cbor_strict.dumps("one")]), part("+", [cbor_strict.dumps("two")])
+    mc = tid("adv-order-commit")
+    s.tx(mc, [(s.fund(), "")], [(1_000_000, o0[1]), (1_000_000, o1[1]), (1_000_000, o2[1])])
+    s.mine()
+    nr = s.reveal("n-r", n, [(1_000_000, P(5))])
+    s.mine()
+    s.tx(tid("adv-order"), [(f"{mc}:0", o0[0]), (f"{mc}:2", o2[0]), (f"{mc}:1", o1[0]), (f"{nr['txid']}:0", "")],
+         [(1_000_000, P(5))])
+    s.mine("the committer spends the continuation outputs in the order 0, 2, 1: the state is ['two', 'one'] "
+           "(each part is fixed at commit time; the order and subset are chosen at reveal, by the committer only)")
+    nm = s.commit("nonmin", "nft", {"args": {"nonce": 19}})
+    s.mine()
+    ss = bytes.fromhex(nm["ss"])
+    assert ss[:5] == b"\x04atom"
+    s.reveal("nonmin-r", {**nm, "ss": ("4c04" + ss[1:].hex())}, [(1_000_000, P(6))])
+    s.mine("'atom' re-pushed with OP_PUSHDATA1 (valid script, MINIMALDATA is only a relay rule): not an envelope, nothing mints")
+    out.append(s.out())
+
     return out
 
 
 def main() -> None:
-    doc = {"spec": "datomicals ledger", "version": "0.2.0",
+    doc = {"spec": "datomicals ledger", "version": "0.2.4",
            "note": "Apply each step in order to a fresh indexer with the given activation height. "
                    "A step is a block or a rewind of the tip block. 'expect' is the canonical snapshot "
                    "(reference/ledger.py Ledger.snapshot) after that step.",

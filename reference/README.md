@@ -7,7 +7,7 @@ Original Python 3.10+ code for this repo. It is not copied from atomicals-electr
 | `datomicals.py` | Spec helpers: committed lock, envelope parse, strict CBOR payload, ids, bitwork and perpetual bitwork, name syntax, rule patterns, transfer engine, `mod` folding, `0xD3` marker, block fingerprint, name and subname status, container proofs |
 | `cbor_strict.py` | Strict CBOR decoder and encoder for the §5.1 profile. No dependencies |
 | `ledger.py` | Reference ledger: follows spec §18 block by block, with a commit index, undo and the canonical snapshot |
-| `gen_ledger.py` | Builds real transactions for 14 scenarios and writes `../vectors/ledger.json` |
+| `gen_ledger.py` | Builds real transactions for 17 scenarios and writes `../vectors/ledger.json` |
 | `check_ledger.py` | Replays `../vectors/ledger.json` through `ledger.py`. Exits 1 on any difference |
 | `cases.py` | Inputs for the vectors. Test ids are `sha256(label)`, not mainnet atomicals |
 | `gen_vectors.py` | Writes `../vectors/*.json` (all but `regtest.json`) |

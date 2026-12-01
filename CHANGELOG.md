@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.4 (2026-12-01)
+
+Hardening after a review of edge cases. One consensus correction (payments), which changes no recorded result, plus clarifications and many new negative vectors.
+
+- §10.5 payments: only the **first** `0xD3` marker output in a transaction is read, as upstream does (`get_atomical_id_for_payment_marker_if_found`). Earlier versions read every marker, so one payment could satisfy two candidates' `o` maps. A scan of every mainnet block from 6,479,550 to 6,481,061 (1,512 blocks, 28,283 transactions, 166 non-empty `OP_RETURN` outputs) found no `0xD3` marker at all, so the fix applies from activation and no existing state changes. New pitfall P23; Appendix A8 and D14 updated.
+- §4.1, §4.4, §10.2: the text said the whole payload is fixed at commit time. Each commit output's part is fixed; which further outputs of the same commit transaction are joined, and in which order, is chosen by the committer when signing the reveal. Only the envelope key holder can do this, and it gives nothing beyond making one commit per variant. The rule is unchanged. Pitfall P25.
+- §4.2: minimal pushes and low-S signatures are relay rules, not consensus. A miner can re-encode a pending reveal so that indexers ignore it, or change a txid. Documented as a known property of legacy transactions (Appendix A24, pitfall P24). The rule is unchanged.
+- §11.4 and Appendix A23: `y`/`z` output keys are plain decimal; upstream's `int()` also accepts `"01"` and `" 1"`. This was already the rule; the Appendix row was missing.
+- §13: a reorg restores the runner-up name candidate and removes a rewound payment (stated, with vectors). Pitfall P27.
+- Vectors: `payload.json` has a case for each strict-CBOR rule (C1–C11: tags, non-shortest forms, indefinite lengths, reserved values, simple values, NaN and infinities, `-0.0` allowed, invalid UTF-8, non-text keys, nested and `bitworkc` duplicates, depth 32 and 33, trailing items, ±2^64 bounds). `transfers.json` has routing edge cases for `x`, `y` and `z` (negative, 2^64 − 1, floats, `true`, keys past the last output, `"01"`, `"-1"`, `OP_RETURN` targets), with the payload as strict CBOR in `payload_cbor`. `ledger.json` has three new scenarios: `payment-markers` (two markers, an invalid first marker, a Dogetag before the marker, a payment undone by a reorg), `name-races` (same-block commits ordered by tx index, a three-block reorg that restores the runner-up) and `envelope-adversarial` (a continuation gap, a `+` input from another commit, continuations spent in a chosen order, `"atom"` re-pushed with `OP_PUSHDATA1`). Pitfall P26.
+- Reference: `parse_pushes` returns `None` for a push over 520 bytes instead of raising, as dogex does.
+- Cross-check: 88/88 non-deviating cases equal atomicals-electrumx `8df2374`.
+
 ## 0.2.3 (2026-12-01)
 
 Rule patterns (§10.6) now have one reading in every implementation, which is a consensus rule, hence the version. Fixes from building a second indexer (The Doginals Explorer). No payload on mainnet so far reads differently: its block fingerprints match dogex from 6,479,550, for example `521da4e93ddf94ef3fb3c769074153b94c7f93b7a27752aa50dd1a1068faf12a` at block 6,480,889. dogex reads patterns this way since jonheaven/dogex@aa121a6909d29fddae0bc1682e099874882f12d8.

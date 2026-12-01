@@ -7,14 +7,14 @@ Every file except `regtest.json` and `ledger.json` is written by `reference/gen_
 | `envelope.json` | §4 | Built envelopes (pushes, redeem, P2SH script and addresses, scriptSig size). The two Doginals committed-envelope vectors reproduced by the same builder. Parse cases, positive and negative |
 | `ids.json` | §6 | Atomical ids, compact ids, invalid compact ids |
 | `bitwork.json` | §8 | Rule validity, match against one txid, expected tries, perpetual targets |
-| `payload.json` | §5 | Valid and invalid CBOR payloads |
-| `transfers.json` | §11 | Inputs, outputs, op, payload, result. `upstream_equal` marks cases that match atomicals-electrumx |
+| `payload.json` | §5 | Valid and invalid CBOR payloads, with at least one case for each strict-profile rule C1–C11. In `decoded`, integers outside the 64-bit range are plain JSON numbers; compare them exactly |
+| `transfers.json` | §11 | Inputs, outputs, op, payload, result. `upstream_equal` marks cases that match atomicals-electrumx. Routing edge cases also carry `payload_cbor`: decode that with your strict decoder (§5.1) and use it instead of `payload`, because JSON cannot tell `1.0` from `1` or hold every integer up to 2^64 − 1 exactly |
 | `mod.json` | §12.1 | Update lists and folded state |
 | `names.json` | §10 | Name syntax, rule patterns, name status, subname status |
 | `payment-marker.json` | §10.5 | `0xD3` markers and non-markers |
 | `dmitems.json` | §10.7 | Container merkle root, leaves and item claims |
 | `fingerprint.json` | §13 | Three chained block fingerprints |
-| `ledger.json` | §18 | 14 multi-block scenarios: nft-basic, envelope-gates, continuations, bitwork-cbor, realms, dft-dmt, ft-transfers, subrealms, state-ops, dmitems, perpetual, args-rules, continuation-cap, rule-details. Each step is a block (real transactions with real scriptSigs) or a rewind of the tip, followed by the expected canonical state |
+| `ledger.json` | §18 | 17 multi-block scenarios: nft-basic, envelope-gates, continuations, bitwork-cbor, realms, dft-dmt, ft-transfers, subrealms, state-ops, dmitems, perpetual, args-rules, continuation-cap, rule-details, payment-markers, name-races, envelope-adversarial. Each step is a block (real transactions with real scriptSigs) or a rewind of the tip, followed by the expected canonical state |
 | `regtest.json` | Appendix B | Real commit and reveal txids and hex, accepted and refused cases |
 
 Values in `transfers.json`, `names.json` and `dmitems.json` use synthetic ids (`sha256` of a label). Block hashes in `fingerprint.json` are `sha256d` of labels. These are test inputs. Every output value was computed by the reference code.

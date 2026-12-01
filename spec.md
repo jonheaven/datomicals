@@ -1,6 +1,6 @@
 # Datomicals specification
 
-Version 0.2.3 (draft). Status: **experimental. Mainnet activation is fixed at block 6,479,550 (§2).**
+Version 0.2.4 (draft). Status: **experimental. Mainnet activation is fixed at block 6,479,550 (§2).**
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. Sections marked *(informative)* are not rules.
 
@@ -74,7 +74,9 @@ for each envelope push P, last push first:
 OP_TRUE
 ```
 
-`pubkey33` MUST be a compressed public key (`02` or `03`). The redeem script MUST NOT exceed 520 bytes. Because every push is checked against the redeem, and the redeem's hash is in the commit output, the payload is fixed at commit time. Nobody can reveal different content against the same commit. Name and ticker first-is-first ordering depends on this (§10).
+`pubkey33` MUST be a compressed public key (`02` or `03`). The redeem script MUST NOT exceed 520 bytes. Because every push is checked against the redeem, and the redeem's hash is in the commit output, each commit output's pushes are fixed at commit time. Nobody can reveal different content against the same commit output. Name and ticker first-is-first ordering depends on this (§10).
+
+When a payload spans several inputs (§4.4), each commit output fixes only its own part. Which further outputs of the same commit transaction are spent as continuations, and in which order, is chosen when the reveal is signed. Only the holder of the envelope key can make that choice, because every part's lock needs that key's signature. It gives the committer nothing they could not already get by making one commit output per variant and revealing only the one they want, which upstream also allows. A watcher still cannot change or copy anything. Vectors: [vectors/ledger.json](vectors/ledger.json) `envelope-adversarial`.
 
 ### 4.2 Reveal scriptSig
 
@@ -86,6 +88,8 @@ scriptSig = "atom" <op> <chunk_1> ... <chunk_n> <sig> <redeem>
 - `chunk_1 … chunk_n` (n ≥ 0) are the payload bytes cut into pushes of at most 520 bytes. They are joined in order.
 - `sig` is a DER ECDSA signature with a hash-type byte, for `pubkey33`.
 - Every push MUST be minimal (BIP 62 minimal push encoding), and the scriptSig MUST be push-only.
+
+Minimal pushes are a **relay rule** in Dogecoin Core (`SCRIPT_VERIFY_MINIMALDATA` is a standardness flag, not consensus), and a signature never covers its own scriptSig. So a miner, or anyone who gets a non-standard transaction to one, can re-encode a push in a pending reveal non-minimally, for example `"atom"` as `4c 04 61746f6d`. The script still runs and the commit output is spent, but the input no longer passes rule 1 of §4.3, so every indexer ignores the envelope and nothing is minted. Indexers MUST NOT relax rule 1 to accept such inputs, because then indexers would disagree about which reveals count. Other relay-only rules work the same way: a high-S signature is also valid by consensus, and swapping one in changes the txid. That can break a `bitworkc` or `bitworkr` match, and on a commit it leaves the reveal signed for the old txid unspendable (the wallet still holds the envelope key and can sign a new one). This is the general malleability of legacy (non-SegWit) transactions; upstream avoids it because Taproot witness data is outside the txid (Appendix A, A24). Wallets SHOULD broadcast through standard nodes and check that the confirmed txid is the one they signed. Vectors: [vectors/envelope.json](vectors/envelope.json) "non-minimal push"; [vectors/ledger.json](vectors/ledger.json) `envelope-adversarial`.
 
 This is the scriptSig layout Doginals uses, with `"atom"` where Doginals has `"ord"`. A Doginals parser sees no `ord` marker and ignores it. A Datomicals parser ignores `ord` envelopes. One input is never both.
 
@@ -120,6 +124,7 @@ An envelope that fails any rule is ignored. That includes the classic Doginals `
 - Input 64 and later are never read as continuations, even if they look like one.
 - A `+` envelope on input 0 is not an operation. The transaction is read as having no envelope.
 - Continuation inputs MAY sign `SIGHASH_ALL|SIGHASH_ANYONECANPAY`. Input 0 can then be re-signed during a bitworkr grind (§8.3) without re-signing them.
+- The parts are joined in **input** order. Nothing requires continuation *j* to spend commit vout *j*, or every output of the commit transaction to be used. The committer chooses the order and the subset when signing (§4.1). Wallets SHOULD spend commit vout *j* on input *j*, as dig does, so the result is easy to check.
 
 The **commit** of an operation is the outpoint spent by input 0: `(commit_txid, commit_vout)`. `commit_height` is the height of the block that confirmed `commit_txid`.
 
@@ -375,7 +380,9 @@ A name claim (`request_realm` or `request_container` on `nft`, `request_ticker` 
 
 Once verified, the name belongs to that atomical for good. A displaced claim stays an atomical (an NFT, or an FT for `ft`), but it does not own the name. A displaced `dft` deploy cannot be minted, because `dmt` needs a verified ticker.
 
-Ordering by commit is safe only because the committed lock (§4.1) fixes the name at commit time. With an unbound lock, a watcher could copy a revealed name into its own earlier commit.
+Ordering by commit is safe only because the committed lock (§4.1) fixes each part at commit time. With an unbound lock, a watcher could copy a revealed name into its own earlier commit. A committer who splits a claim over continuation inputs can still choose among their own parts at reveal time (§4.1), which is no more than one commit per variant would give them.
+
+Claims whose commits share a block are ordered by the commit's tx index in that block, not by reveal order. Vectors: [vectors/ledger.json](vectors/ledger.json) `name-races`.
 
 Tickers are one namespace (for `ft` and `dft`), realms are another, and containers a third. These are separate from ÐNS and from Doginals `.doge` names. A realm called `doge` and the ÐNS name `doge` are unrelated.
 
@@ -419,13 +426,15 @@ A payment for a candidate subrealm or container item is a transaction that:
 How an indexer reads payments, for each transaction, **after** its mint and transfer are processed (§18):
 
 1. If input 0 carries a recognised `y` operation, skip the transaction. Upstream refuses split transactions as payments.
-2. For each output, in order, that is exactly a payment marker: `6a 27 d3 01 <kind> <id36>` (41 bytes, `kind` is `0x70` or `0x64`):
-   1. skip it if the candidate already has a payment;
+2. Find the **first** output, in output order, that is exactly a payment marker: `6a 27 d3 01 <kind> <id36>` (41 bytes, `kind` is `0x70` or `0x64`). Only that output is read. Later markers in the same transaction are ignored, even when the first one fails the checks below. Other `OP_RETURN` outputs (for example a Dogetag text) are not markers and do not count as the first one. If there is no marker, the transaction pays nothing. For the first marker:
+   1. stop if the candidate already has a payment;
    2. the id MUST be an existing atomical whose subtype is `subrealm` (kind `0x70`) or `dmitem` (kind `0x64`), recorded as a candidate under its parent and name;
    3. the candidate MUST be rule-based with an `o` map (not "parent" or "bitwork");
    4. the block height MUST be ≤ the candidate's `commit_height + SUBNAME_PAYMENT_WINDOW`;
    5. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction put on that output are ≥ `v`. That is the output as §18 step 7 leaves it: units the transfer moved there, and units a `dmt` in this same transaction minted there. Units already on an input do not count; they must be moved (or minted) onto the output by this transaction;
    6. if all hold, the payment is recorded at this height.
+
+A transaction therefore pays for at most one candidate, and one payment output can never satisfy two candidates' `o` maps. This is upstream's rule (`get_atomical_id_for_payment_marker_if_found` returns the first marker). Earlier versions of this spec read every marker in a transaction; v0.2.4 corrects this from `ACTIVATION_HEIGHT`. A scan of every block from 6,479,550 to 6,481,061 found no `0xD3` marker at all, so no recorded result changes. Dogecoin Core relays only one `OP_RETURN` per transaction (§16), so a second marker needs a miner's help anyway. Vectors: [vectors/ledger.json](vectors/ledger.json) `payment-markers`.
 
 Only the first valid payment for a candidate counts. A payment can be in the reveal transaction itself (when the reveal also pays the outputs) or in any later transaction within the window. A payment made before the candidate exists does not count, because step 2 needs the candidate. The marker is a binary carrier. Byte `0xD3` is the next free code after `0xD0` Ðunes, `0xD1` Ðalkanes and `0xD2` DMP. A marker output is also a **Dogetag**, because a Dogetag is any non-empty `OP_RETURN`. Nothing about Dogetag classification changes. Vectors: [vectors/payment-marker.json](vectors/payment-marker.json).
 
@@ -568,7 +577,7 @@ Sealed NFTs are not created on any output. They exist forever with their last st
 
 An indexer MUST be able to undo a block. That covers mints, numbers, name candidates, mint counts, payments, state, events and seals, as well as balances and the commit index (§4.3).
 
-Name and subname status depend only on heights. A reorg therefore needs only the undo of the affected blocks and a re-read of status at the new tip. A commit that drops out of the chain voids its reveal. That is the case even if the reveal is mined again in a block whose commit is now missing, because the commit no longer exists.
+Name and subname status depend only on heights. A reorg therefore needs only the undo of the affected blocks and a re-read of status at the new tip. When the undone block held the reveal of a name's candidate, the next claim in commit order becomes the candidate again; when it held a payment, the candidate is unpaid again until another payment confirms. Vectors: [vectors/ledger.json](vectors/ledger.json) `name-races` (a three-block reorg) and `payment-markers`. A commit that drops out of the chain voids its reveal. That is the case even if the reveal is mined again in a block whose commit is now missing, because the commit no longer exists.
 
 To let independent indexers compare results, each block from `ACTIVATION_HEIGHT` has a **fingerprint**:
 
@@ -670,7 +679,7 @@ These are the mistakes that are easy to make. Each one is covered by a vector.
 | --- | --- | --- | --- |
 | P1 | Reading an envelope without checking the prevout | The spent output must be in the commit index with `HASH160(redeem)` (§4.3 rules 4, 5) | `envelope.json` "prevout is not P2SH of the redeem"; `ledger.json` envelope-gates |
 | P2 | Accepting a commit older than 1000 blocks, or from before activation | Envelope ignored, even for `mod`/`x`/`z` | `ledger.json` envelope-gates |
-| P3 | Using a permissive CBOR decoder | Strict profile §5.1: shortest form, text keys only, no tags, no duplicates, depth 32 | `payload.json`, `ledger.json` bitwork-cbor |
+| P3 | Using a permissive CBOR decoder | Strict profile §5.1: shortest form, text keys only, no tags, no duplicates, depth 32 | `payload.json` (one or more cases per rule C1–C11), `ledger.json` bitwork-cbor |
 | P4 | Treating `true` as 1 or 1.0 as 1 | Only CBOR integers are integers (§5.1) | `ledger.json` args-rules |
 | P5 | Treating `"bitworkc": ""` as malformed, or `"bitworkc": 0` as set | Falsy means not set; `5` is set and malformed (§5.1) | `ledger.json` args-rules |
 | P6 | Allowing a name mint from commit vout 1 | Every `request_*` mint and every `dmt` needs `commit_vout = 0` (§9.1, §9.5) | `ledger.json` realms, args-rules |
@@ -681,7 +690,7 @@ These are the mistakes that are easy to make. Each one is covered by a vector.
 | P11 | Counting token payments by the output's value, or by units not moved in this transaction | Only units this transaction's transfer put on that output count (§10.5) | `ledger.json` rule-details |
 | P12 | Colouring an `OP_RETURN` output | Never; `y`/`z` skip it, and NFTs fall back to output 0 or burn (§11) | `transfers.json` |
 | P13 | Letting a scalar `mod` overwrite a map | It is ignored; delete first (§12.1) | `mod.json` |
-| P14 | Joining continuations from another commit tx, or past 63 | Stop at the first non-matching input; read at most 63 (§4.4) | `ledger.json` continuations, continuation-cap |
+| P14 | Joining continuations from another commit tx, past a gap, or past 63 | Stop at the first non-matching input; read at most 63 (§4.4) | `ledger.json` continuations, continuation-cap, envelope-adversarial |
 | P15 | Comparing txids in the wrong byte order | Bitwork uses display hex; ids, fingerprints and markers use internal order (§6, §8, §13) | `ids.json`, `bitwork.json`, `fingerprint.json` |
 | P16 | Using `int64` for `max_supply` or units sums | `mint_amount × maxg` can pass 2^64; use 128-bit arithmetic | none |
 | P17 | Assigning a number to a failed mint or a `dmt` | Only successful `nft`/`ft`/`dft` get numbers (§6) | `ledger.json` dft-dmt, args-rules |
@@ -690,6 +699,11 @@ These are the mistakes that are easy to make. Each one is covered by a vector.
 | P20 | Spending an atomical UTXO as a fee input | It moves by §11 and may burn; wallets must refuse such inputs unless the user is moving that atomical | none (wallet) |
 | P21 | Matching rule patterns with a backtracking engine, or with one that reads `--`, `&&` or `~~` in a class as an operator | Read classes left to right with no operators, refuse backwards ranges, match in linear time (§10.6) | `names.json` |
 | P22 | Accepting a compact id with a trailing newline (`$` in a Python regex) | Only the exact form is a compact id (§6) | `ids.json` |
+| P23 | Reading every `0xD3` marker in a transaction | Read only the first marker output; one transaction pays for at most one candidate (§10.5) | `ledger.json` payment-markers |
+| P24 | Accepting a non-minimal push because the script is valid | Minimal pushes are required (§4.2); the script being valid is not enough | `envelope.json` "non-minimal push", `ledger.json` envelope-adversarial |
+| P25 | Requiring continuation *j* to spend commit vout *j* | Join parts in input order; any outputs of the same commit tx, in any order (§4.4) | `ledger.json` envelope-adversarial |
+| P26 | Reading routing values loosely: negative, above `int64`, floats, `true`, keys like `"01"` | Integers only, held without loss; keys are plain decimal (§11.4); out-of-range outputs are not usable | `transfers.json` routing and deviation cases |
+| P27 | Undoing a block without restoring name candidates and payments | The runner-up becomes the candidate again; a rewound payment is gone (§13) | `ledger.json` name-races, payment-markers |
 
 ## 20. Design decisions *(informative)*
 
@@ -710,7 +724,7 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | D11 | **Binary `0xD3` payment marker.** | Dogecoin specific: ASCII `OP_RETURN` text is common on Dogecoin (Dogetags), so a binary code from the registry avoids collisions. The marker stays a Dogetag. |
 | D12 | **`OP_RETURN` outputs are never coloured; an NFT with no usable output is burned.** | Safety: upstream can colour an `OP_RETURN` in some routes, which destroys the atomical silently. Burning explicitly gives the same end state with a clear record. |
 | D13 | **A `request_*` field that does not belong to the op makes the mint invalid.** | Fairness: a deploy that silently ignores a stray `request_realm` would confuse users about what they claimed. Upstream mostly ignores such fields (Appendix A, A21). |
-| D14 | **Upstream behaviour kept on purpose:** names need commit vout 0; rule bitwork is a string match; a rule with neither outputs nor bitwork is refused; a subrealm's parent only needs to exist; a `dmt` mint replaces same-token units transferred onto output 0. | Faithful port. These are upstream rules that v0.1 did not spell out. |
+| D14 | **Upstream behaviour kept on purpose:** names need commit vout 0; rule bitwork is a string match; a rule with neither outputs nor bitwork is refused; a subrealm's parent only needs to exist; a `dmt` mint replaces same-token units transferred onto output 0; only the first payment marker in a transaction is read (fixed in v0.2.4). | Faithful port. These are upstream rules that v0.1 did not spell out. |
 | D15 | **No AVM.** | Upstream's AVM is beta and testnet-only. Contracts on Dogecoin are Ðalkanes. |
 | D16 | **Realms are separate from ÐNS.** | Different protocols with different rules. Merging them would change ÐNS, which is live. |
 
@@ -725,7 +739,7 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | A5 | Timing | 100 / 3 / 15 blocks | 1000 / 30 / 150 blocks (1-minute blocks) |
 | A6 | Amounts | 546 ≤ `mint_amount` ≤ 1e8; `mint_height` ≤ 1e7 | 100,000 ≤ `mint_amount` ≤ 1e12; `mint_height` ≤ 1e8 |
 | A7 | Activation | Several upgrade heights | One height, 6,479,550 on mainnet; every upgrade on from the start |
-| A8 | Payment marker | `OP_RETURN "atom" 'p'/'d' <id36>` (ASCII) | `OP_RETURN <0xD3 0x01 0x70/0x64 id36>` (binary) |
+| A8 | Payment marker | `OP_RETURN "atom" 'p'/'d' <id36>` (ASCII); only the first marker in a transaction is read | `OP_RETURN <0xD3 0x01 0x70/0x64 id36>` (binary); only the first marker in a transaction is read, as upstream (§10.5) |
 | A9 | Rule patterns | Any Python regex without parentheses, prefix match (`re.match`) | Restricted subset read one way, full match in linear time (§10.6) |
 | A10 | Payload | `cbor2` defaults: tags, non-shortest forms, non-text keys, trailing bytes and duplicate keys accepted | Strict profile (§5.1); one map; no byte strings in `meta`/`ctx` (§5) |
 | A11 | Split `y` and `z` over `OP_RETURN` | Can colour an `OP_RETURN` output | `OP_RETURN` outputs are never coloured (§11.4) |
@@ -740,6 +754,8 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | A20 | Booleans as integers | `True` counts as 1 where an integer is needed | Booleans are never integers (§5.1) |
 | A21 | Stray `request_*` | Mostly ignored when it does not belong to the op | The mint is invalid (§7) |
 | A22 | Perpetual parameters | `bv` has no upper length; parameters checked as upstream code does | `bv` 4–64 digits; `bci`/`bri` present but not integers is invalid; `maxg` 1..21,000,000 (§8.4) |
+| A23 | `y`/`z` output keys | Python `int()` (accepts `"01"`, `" 1"`, `"+1"`); a `z` spec that is not a map raises an error | Plain decimal, at most 5 digits, no leading zeros (§11.4); anything else is ignored |
+| A24 | Txid malleability | Witness data is outside the txid | The scriptSig is inside the txid; relay-only rules (minimal pushes, low-S) can be broken by a miner, which can make an envelope unreadable or change a txid (§4.2) |
 
 Everything else (ids, op names, bitwork matching, perpetual mode, dft/dmt rules, name ordering and status walks, NFT and FT routing, `mod` folding, seals, containers and items) is intended to be the same as Atomicals. Section 20 gives the reason for each row. Where this text and atomicals-electrumx disagree outside this table, it is a bug in this text. Please report it.
 

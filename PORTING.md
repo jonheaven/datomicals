@@ -34,13 +34,14 @@ Upstream is a Python indexer. Some behaviour comes from Python itself, and a sec
 
 ## 3. What was kept exactly
 
-These are the same as upstream, and the reference cross-check (`reference/crosscheck_upstream.py`, 76/76 cases) compares them with atomicals-electrumx directly:
+These are the same as upstream, and the reference cross-check (`reference/crosscheck_upstream.py`, 88/88 cases at v0.2.4) compares them with atomicals-electrumx directly:
 
 - ids (`<commit txid>i<vout>`) and numbering;
 - bitwork matching, perpetual bitwork with roll-over;
 - `dft`/`dmt` rules, including mint ordering and caps;
 - name ordering by commit and the 30-block window, with `commit_vout = 0` for names;
 - the subname status walk, including the "pending previous candidate payment" case;
+- one payment per transaction: only the first payment marker is read (fixed in v0.2.4);
 - rule bitwork as a string match, and refusal of a rule with neither outputs nor bitwork;
 - NFT routing (default, `x`, `y`, `z`, `sl`) and FT colouring (default fill, the restart rule, `y` skip, `z` custom);
 - `mod` folding (set, delete with `$a`, scalars do not replace maps) and events;
@@ -53,7 +54,7 @@ The Atomicals Virtual Machine is not ported. It lives on an unmerged beta branch
 ## 5. How to check an implementation
 
 1. Load every file in [vectors/](vectors/). Each case has inputs and an expected result.
-2. Replay [vectors/ledger.json](vectors/ledger.json): 14 multi-block scenarios with real scriptSigs, reorgs, and the canonical state after each step (`reference/ledger.py` `Ledger.snapshot` defines the shape). This is the most complete check.
+2. Replay [vectors/ledger.json](vectors/ledger.json): 17 multi-block scenarios with real scriptSigs, reorgs (up to three blocks deep), and the canonical state after each step (`reference/ledger.py` `Ledger.snapshot` defines the shape). This is the most complete check.
 3. Compare block fingerprints (§13) with another indexer on mainnet after activation.
 
 dogex runs all of these in `cargo test --lib -- datomicals` (`src/indexer/datomicals/tests.rs`), plus end-to-end tests through its real block pipeline.

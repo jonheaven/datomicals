@@ -15,6 +15,7 @@ import cbor2
 import coincurve
 
 import cases
+import cbor_strict
 import datomicals as d
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -157,10 +158,16 @@ def transfer_vectors():
     for c in cases.TRANSFERS:
         inputs = {i: [d.HeldAtomical(a, k, u) for a, k, u in items] for i, items in c["inputs"].items()}
         outs = [d.TxOut(x["value"], bytes.fromhex(x["script"])) for x in c["outputs"]]
-        r = d.transfer(inputs, outs, c.get("op"), c.get("payload"))
+        extra = {}
+        payload = c.get("payload")
+        if "cbor_payload" in c:
+            raw = cbor_strict.dumps(c["cbor_payload"])
+            payload = d.decode_payload(raw)
+            extra["payload_cbor"] = h(raw)
+        r = d.transfer(inputs, outs, c.get("op"), payload)
         out.append({"name": c["name"], "upstream_equal": c["upstream"],
                     "inputs": {str(k): v for k, v in c["inputs"].items()}, "outputs": c["outputs"],
-                    "op": c.get("op"), "payload": c.get("payload"), "result": r.as_json()})
+                    "op": c.get("op"), "payload": payload, **extra, "result": r.as_json()})
     return {"spec": "datomicals transfers", "ids": {"A": cases.A, "B": cases.B, "N1": cases.N1, "N2": cases.N2},
             "cases": out}
 
