@@ -116,7 +116,7 @@ def id_vectors():
         raw = d.atomical_id_bytes(internal, vout)
         ids.append({"commit_txid": commit_display, "vout": vout, "id36": h(raw), "compact": d.compact_id(raw)})
     bad = [commit_display + "i100001", commit_display.upper() + "i0", commit_display + "i01",
-           commit_display + "i-1", commit_display[:-2] + "i0", commit_display + "i"]
+           commit_display + "i-1", commit_display[:-2] + "i0", commit_display + "i", commit_display + "i0\n"]
     return {"spec": "datomicals ids", "ids": ids,
             "invalid_compact": [{"compact": b, "valid": d.parse_compact_id(b) is not None} for b in bad]}
 
@@ -229,7 +229,7 @@ def fingerprint_vectors():
         blocks.append({"block_hash": d.txid_hex(bh), "prev_fingerprint": None if prev is None else h(prev),
                        "op_txids": [d.txid_hex(t) for t in txids], "fingerprint": h(fp)})
         prev = fp
-    return {"spec": "datomicals block fingerprint", "note": "hashes are internal byte order inside the hash; shown in display order", "blocks": blocks}
+    return {"spec": "datomicals block fingerprint", "note": "hashes are internal byte order inside the hash. block_hash and op_txids are shown in display order; prev_fingerprint and fingerprint are the hash bytes as computed (internal order), as ledger.json and the /block API show them", "blocks": blocks}
 
 
 def dmitem_vectors():

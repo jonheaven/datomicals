@@ -111,6 +111,16 @@ RULE_PATTERNS = [
     ("(a|b)", ["a"]),
     ("a|b", ["a"]),
     ("\\d+", ["1"]),
+    # one reading everywhere (§10.6): "--4" is the range '-'..'4', not "digits minus 4"
+    ("^[0-9--4]$", ["4", "5", "-", "a"]),
+    # a range that runs backwards is not a pattern ("a--" reads as the range a..'-')
+    ("[z-a]", ["a"]),
+    ("[a--]", ["a"]),
+    ("[a--z]", ["a"]),
+    # read left to right: "---" is the range '-'..'-', then "a"; no digits
+    ("[---a]", ["-", "a", "0", "5"]),
+    # valid, and matched without backtracking: re.fullmatch is far slower than a block on the 64-letter name
+    (".*" * 49 + "x", ["a" * 64, "aax"]),
 ]
 
 PAYLOADS = [

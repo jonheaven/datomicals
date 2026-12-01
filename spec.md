@@ -1,6 +1,6 @@
 # Datomicals specification
 
-Version 0.2.2 (draft). Status: **experimental. Mainnet activation is fixed at block 6,479,550 (§2).**
+Version 0.2.3 (draft). Status: **experimental. Mainnet activation is fixed at block 6,479,550 (§2).**
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. Sections marked *(informative)* are not rules.
 
@@ -30,7 +30,7 @@ There are two kinds of atomical:
 | Testnet | not activated |
 | Regtest | 0 (an indexer MAY let the operator choose another height) |
 
-The mainnet height was picked on 2026-11-30, 69 blocks (about an hour) above the tip at that time: block 6,479,481 as reported by public explorers at 19:26 UTC. v0.2.0 and v0.2.1 named 6,479,550; no Datomicals operation existed under either height, so the earlier height was never live. It is a round number so that it is easy to check. It is a spec constant. An indexer MUST NOT let an operator change it on mainnet, because indexers with different heights would disagree about everything that follows.
+The mainnet height was picked on 2026-11-30, 69 blocks (about an hour) above the tip at that time: block 6,479,481 as reported by public explorers at 19:26 UTC. v0.2.0 and v0.2.1 named 6,481,000; no Datomicals operation existed under either height, so the earlier height was never live. It is a round number so that it is easy to check. It is a spec constant. An indexer MUST NOT let an operator change it on mainnet, because indexers with different heights would disagree about everything that follows.
 
 No Datomicals rule applies below `ACTIVATION_HEIGHT`. An indexer MUST NOT recognise an operation in a block below it, and MUST NOT give a commit below it any meaning. It MUST ignore it even when the reveal confirms later. The Bitcoin upgrade heights (`DMINT`, `COMMITZ`, `DENSITY`, `DFT_BITWORK_ROLLOVER`, `CUSTOM_COLORING`) are all active from `ACTIVATION_HEIGHT`. There is no legacy mode.
 
@@ -424,7 +424,7 @@ How an indexer reads payments, for each transaction, **after** its mint and tran
    2. the id MUST be an existing atomical whose subtype is `subrealm` (kind `0x70`) or `dmitem` (kind `0x64`), recorded as a candidate under its parent and name;
    3. the candidate MUST be rule-based with an `o` map (not "parent" or "bitwork");
    4. the block height MUST be ≤ the candidate's `commit_height + SUBNAME_PAYMENT_WINDOW`;
-   5. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction's transfer put on that output are ≥ `v`. Units already on an input do not count; they must be moved onto the output by this transaction;
+   5. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction put on that output are ≥ `v`. That is the output as §18 step 7 leaves it: units the transfer moved there, and units a `dmt` in this same transaction minted there. Units already on an input do not count; they must be moved (or minted) onto the output by this transaction;
    6. if all hold, the payment is recorded at this height.
 
 Only the first valid payment for a candidate counts. A payment can be in the reveal transaction itself (when the reveal also pays the outputs) or in any later transaction within the window. A payment made before the candidate exists does not count, because step 2 needs the candidate. The marker is a binary carrier. Byte `0xD3` is the next free code after `0xD0` Ðunes, `0xD1` Ðalkanes and `0xD2` DMP. A marker output is also a **Dogetag**, because a Dogetag is any non-empty `OP_RETURN`. Nothing about Dogetag classification changes. Vectors: [vectors/payment-marker.json](vectors/payment-marker.json).
@@ -453,7 +453,9 @@ Other rule fields are ignored.
   - `.`, or
   - a class `[...]` of those literals and ranges `a-z`.
 
-  No parentheses, alternation, escapes or anchors elsewhere. Any other pattern makes the rule unusable. This subset gives the same answer in every regex engine. Upstream accepts any Python regex without parentheses and matches only a prefix ([Appendix A](#appendix-a-differences-from-bitcoin-atomicals)).
+  No parentheses, alternation, escapes or anchors elsewhere. Any other pattern makes the rule unusable. Upstream accepts any Python regex without parentheses and matches only a prefix ([Appendix A](#appendix-a-differences-from-bitcoin-atomicals)).
+- A class is read left to right, as Python's `re` reads it: `x-y` is a range when a character follows the `-` before the `]`, and any other `-` is a literal (`[a-]`, `[-a]`, `[a-c-e]`). A range that runs backwards makes the pattern invalid: `[z-a]`, `[a--]`, which reads as the range `a`…`-`, and `[a--z]` for the same reason. There are no class set operators: `[---a]` is `-` plus `a`, and `[0-9--4]` is the digits plus the range `-`…`4`, not "the digits minus 4" as some engines read it (Rust's `regex` crate treats `--`, `&&` and `~~` inside a class as operators). An implementation MUST NOT hand a pattern to an engine that reads it differently.
+- Matching MUST NOT backtrack: it MUST run in time linear in the pattern and at most quadratic in the name (a set of reachable positions per atom, for example; names are at most 64 characters). A pattern of 49 `.*` atoms followed by `x` is valid. Python's `re`, which backtracks, takes 2.3 s on 10 such atoms against a 30-letter name, 13 s on 11 and 35 s on 12, growing several times with each atom, so one realm owner could stall every backtracking indexer that reads a claim under that realm for far longer than a block interval. `reference/datomicals.py` `rule_matches` gives what `re.fullmatch` gives for every valid pattern, without backtracking.
 - A rule's `bitworkc`/`bitworkr` are requirements on the claim's commit and reveal txids.
 
 ### 10.7 Containers and items (`dmint`)
@@ -571,7 +573,7 @@ Name and subname status depend only on heights. A reorg therefore needs only the
 To let independent indexers compare results, each block from `ACTIVATION_HEIGHT` has a **fingerprint**:
 
 ```text
-fp(ACTIVATION_HEIGHT) = sha256d( block_hash )
+fp(ACTIVATION_HEIGHT) = sha256d( block_hash ‖ txid_1 ‖ … ‖ txid_n )
 fp(h)                 = sha256d( block_hash ‖ fp(h−1) ‖ txid_1 ‖ … ‖ txid_n )
 ```
 
@@ -581,7 +583,7 @@ fp(h)                 = sha256d( block_hash ‖ fp(h−1) ‖ txid_1 ‖ … ‖
 - an input spent an output that carried atomicals;
 - a payment was recorded (§10.5).
 
-If `fp(h−1)` does not exist (the indexer did not process `h−1`), it is treated as empty. All hashes are in internal byte order, so the block hash and txids are the byte-reversed display hex. The fingerprint is informative: it is for comparison, not a consensus input. Vectors: [vectors/fingerprint.json](vectors/fingerprint.json).
+If `fp(h−1)` does not exist (the indexer did not process `h−1`), it is treated as empty. At the activation block there is no previous fingerprint, but the block's txids still count: a commit and its reveal may share that block (§2). All hashes are in internal byte order, so the block hash and txids are the byte-reversed display hex. A fingerprint itself is written as the plain hex of its 32 bytes (not reversed), as [vectors/ledger.json](vectors/ledger.json) and the dogex `/block` route show it. For example, The Doginals Explorer and dogex both give `521da4e93ddf94ef3fb3c769074153b94c7f93b7a27752aa50dd1a1068faf12a` at block 6,480,889. The fingerprint is informative: it is for comparison, not a consensus input. Vectors: [vectors/fingerprint.json](vectors/fingerprint.json).
 
 ## 14. Indexer API *(informative)*
 
@@ -686,6 +688,8 @@ These are the mistakes that are easy to make. Each one is covered by a vector.
 | P18 | Re-signing the reveal by changing `nLockTime` | Change input 0's `nSequence` only, so continuation signatures stay valid (§8.3) | none (wallet) |
 | P19 | Building a version-2 commit and varying `nSequence` | BIP 68 then applies; use version 1 (§8.3) | none (wallet) |
 | P20 | Spending an atomical UTXO as a fee input | It moves by §11 and may burn; wallets must refuse such inputs unless the user is moving that atomical | none (wallet) |
+| P21 | Matching rule patterns with a backtracking engine, or with one that reads `--`, `&&` or `~~` in a class as an operator | Read classes left to right with no operators, refuse backwards ranges, match in linear time (§10.6) | `names.json` |
+| P22 | Accepting a compact id with a trailing newline (`$` in a Python regex) | Only the exact form is a compact id (§6) | `ids.json` |
 
 ## 20. Design decisions *(informative)*
 
@@ -722,7 +726,7 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | A6 | Amounts | 546 ≤ `mint_amount` ≤ 1e8; `mint_height` ≤ 1e7 | 100,000 ≤ `mint_amount` ≤ 1e12; `mint_height` ≤ 1e8 |
 | A7 | Activation | Several upgrade heights | One height, 6,479,550 on mainnet; every upgrade on from the start |
 | A8 | Payment marker | `OP_RETURN "atom" 'p'/'d' <id36>` (ASCII) | `OP_RETURN <0xD3 0x01 0x70/0x64 id36>` (binary) |
-| A9 | Rule patterns | Any Python regex without parentheses, prefix match (`re.match`) | Restricted subset, full match (§10.6) |
+| A9 | Rule patterns | Any Python regex without parentheses, prefix match (`re.match`) | Restricted subset read one way, full match in linear time (§10.6) |
 | A10 | Payload | `cbor2` defaults: tags, non-shortest forms, non-text keys, trailing bytes and duplicate keys accepted | Strict profile (§5.1); one map; no byte strings in `meta`/`ctx` (§5) |
 | A11 | Split `y` and `z` over `OP_RETURN` | Can colour an `OP_RETURN` output | `OP_RETURN` outputs are never coloured (§11.4) |
 | A12 | NFT to unusable output 0 | Placed on output 0 anyway | Burned (§11.1) |

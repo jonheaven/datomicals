@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.3 (2026-12-01)
+
+Rule patterns (§10.6) now have one reading in every implementation, which is a consensus rule, hence the version. Fixes from building a second indexer (The Doginals Explorer). No payload on mainnet so far reads differently: its block fingerprints match dogex from 6,479,550, for example `521da4e93ddf94ef3fb3c769074153b94c7f93b7a27752aa50dd1a1068faf12a` at block 6,480,889. dogex reads patterns this way since jonheaven/dogex@aa121a6909d29fddae0bc1682e099874882f12d8.
+
+- §10.6 rule patterns have one reading: a class is read left to right as Python's `re` reads it, a backwards range (`[z-a]`, `[a--]`, `[a--z]`) is not a pattern, and there are no class set operators (`[0-9--4]` is not "digits minus 4", and `[---a]` is `-` plus `a`). The reference validator used to accept backwards ranges, and `rule_matches` then raised `re.error`, so one realm or container rule could stop the reference ledger.
+- §10.6 matching must not backtrack. `reference/datomicals.py` matched with `re.fullmatch`: a valid pattern of `.*` atoms followed by `x`, against a 30-letter name, took 2.3 s with 10 atoms, 13 s with 11 and 35 s with 12, already past a block interval, and 49 atoms are allowed. `rule_matches` now walks the pattern once (linear in the pattern, at most quadratic in the name) and gives what `re.fullmatch` gives (checked on 20,000 random patterns).
+- §6 compact ids: `parse_compact_id` used `re.match` with `$`, so an id followed by a newline parsed. It now needs a full match (vector in `ids.json`).
+- §13: at the activation block the fingerprint still covers the block's txids, as the reference computes it. The text said `sha256d(block_hash)`.
+- §10.5: token payments count units the transaction minted onto the output too, as §18 step 7 and the reference do.
+- §2: v0.2.0 and v0.2.1 named 6,481,000, not 6,479,550.
+- `vectors/fingerprint.json`: the note now says fingerprints are shown in internal byte order.
+- New vectors in `names.json` (`[0-9--4]`, `[---a]`, `[z-a]`, `[a--]`, `[a--z]`, 49 `.*` atoms) and `ids.json`; pitfalls P21 and P22.
+
 ## 0.2.2 (2026-11-30)
 
 - Activation moved to mainnet block **6,479,550**, 69 blocks (about an hour) above the tip of 6,479,481 at 19:26 UTC. v0.2.0 and v0.2.1 named 6,481,000. That height had not been reached and no Datomicals transaction existed, so nothing that was valid changes. Indexers and wallets must use the new constant.

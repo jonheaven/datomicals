@@ -6,7 +6,7 @@ Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a
 
 | | |
 | --- | --- |
-| Status | **Experimental draft v0.2.2.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
+| Status | **Experimental draft v0.2.3.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
 | Normative spec | [spec.md](spec.md) (processing order §18, pitfalls §19, design decisions §20) |
 | Porting notes | [PORTING.md](PORTING.md): what changed from Bitcoin Atomicals and why |
 | Envelope | P2SH scriptSig `"atom" <op> <CBOR chunks…> <sig> <redeem>`, with the content-binding committed lock |
@@ -81,6 +81,7 @@ Launching an indexer and the first mints: [LAUNCH.md](LAUNCH.md).
 | dApp | doginals.lol | `/datomicals` (browse, mint, claim, deploy, send through dig) and `/datomicals/:id`. Docs at doginals.lol/docs/use/datomicals |
 | Live feed | Watchdoge | Labels reveals and `0xD3` markers as Ðatomicals; a marker stays a Dogetag too |
 | Explorer | Dogexplorer | Ðatomicals badge and panel on reveals; labels `0xD3` markers |
+| Indexer and explorer | The Doginals Explorer | [thedoginalsexplorer.com/datomicals](https://thedoginalsexplorer.com/datomicals), API at `/v1/datomicals/*`. Passes every vector; its block fingerprints match dogex from activation |
 
 ## Protocol code
 

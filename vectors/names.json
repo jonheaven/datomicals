@@ -147,6 +147,49 @@
       "pattern": "\\d+",
       "valid": false,
       "matches": null
+    },
+    {
+      "pattern": "^[0-9--4]$",
+      "valid": true,
+      "matches": {
+        "4": true,
+        "5": true,
+        "-": true,
+        "a": false
+      }
+    },
+    {
+      "pattern": "[z-a]",
+      "valid": false,
+      "matches": null
+    },
+    {
+      "pattern": "[a--]",
+      "valid": false,
+      "matches": null
+    },
+    {
+      "pattern": "[a--z]",
+      "valid": false,
+      "matches": null
+    },
+    {
+      "pattern": "[---a]",
+      "valid": true,
+      "matches": {
+        "-": true,
+        "a": true,
+        "0": false,
+        "5": false
+      }
+    },
+    {
+      "pattern": ".*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*.*x",
+      "valid": true,
+      "matches": {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": false,
+        "aax": true
+      }
     }
   ],
   "name_status": [
