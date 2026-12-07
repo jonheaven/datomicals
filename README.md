@@ -13,7 +13,7 @@ Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a
 | Id | `<commit txid>i<vout>` |
 | Fungible tokens | **DARC-20**: 1 koinu = 1 unit, coloured onto outputs |
 | Carrier byte | `0xD3`, used only by the subname payment marker (`OP_RETURN`) |
-| License | [MIT](LICENSE) |
+| License | [CC0 1.0](LICENSE) (public domain) |
 
 ## Prior art and credit
 
