@@ -49,7 +49,7 @@ Rule patterns (§10.6) now have one reading in every implementation, which is a 
 Documentation only. No rule changes, and the vectors are unchanged.
 
 - §4.5: a `+` continuation input holds 1,445 payload bytes, not 1,451.
-- Implementations listed: dig (wallet), doginals.lol (dApp), Watchdoge and Dogexplorer (labels).
+- Implementations listed: wow (wallet), doginals.lol (dApp), Watchdoge and Dogexplorer (labels).
 
 ## 0.2.0 (2026-11-30)
 

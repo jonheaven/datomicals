@@ -124,7 +124,7 @@ An envelope that fails any rule is ignored. That includes the classic Doginals `
 - Input 64 and later are never read as continuations, even if they look like one.
 - A `+` envelope on input 0 is not an operation. The transaction is read as having no envelope.
 - Continuation inputs MAY sign `SIGHASH_ALL|SIGHASH_ANYONECANPAY`. Input 0 can then be re-signed during a bitworkr grind (§8.3) without re-signing them.
-- The parts are joined in **input** order. Nothing requires continuation *j* to spend commit vout *j*, or every output of the commit transaction to be used. The committer chooses the order and the subset when signing (§4.1). Wallets SHOULD spend commit vout *j* on input *j*, as dig does, so the result is easy to check.
+- The parts are joined in **input** order. Nothing requires continuation *j* to spend commit vout *j*, or every output of the commit transaction to be used. The committer chooses the order and the subset when signing (§4.1). Wallets SHOULD spend commit vout *j* on input *j*, as wow does, so the result is easy to check.
 
 The **commit** of an operation is the outpoint spent by input 0: `(commit_txid, commit_vout)`. `commit_height` is the height of the block that confirmed `commit_txid`.
 

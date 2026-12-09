@@ -77,8 +77,8 @@ Launching an indexer and the first mints: [LAUNCH.md](LAUNCH.md).
 | Role | Project | Notes |
 | --- | --- | --- |
 | Indexer | dogex | `src/indexer/datomicals/`, API at `/api/datomicals/*`. Passes every vector |
-| Wallet | dig | `packages/digweb/src/lib/datomicals/`: commit/reveal builder, re-signing bitwork miner, NFT and DARC-20 mints, realm claims, sends, and a fail-closed atomical UTXO guard. Its tests run the vectors |
-| dApp | doginals.lol | `/datomicals` (browse, mint, claim, deploy, send through dig) and `/datomicals/:id`. Docs at doginals.lol/docs/use/datomicals |
+| Wallet | wow | `packages/wowweb/src/lib/datomicals/`: commit/reveal builder, re-signing bitwork miner, NFT and DARC-20 mints, realm claims, sends, and a fail-closed atomical UTXO guard. Its tests run the vectors |
+| dApp | doginals.lol | `/datomicals` (browse, mint, claim, deploy, send through wow) and `/datomicals/:id`. Docs at doginals.lol/docs/use/datomicals |
 | Live feed | Watchdoge | Labels reveals and `0xD3` markers as Ðatomicals; a marker stays a Dogetag too |
 | Explorer | Dogexplorer | Ðatomicals badge and panel on reveals; labels `0xD3` markers |
 | Indexer and explorer | The Doginals Explorer | [thedoginalsexplorer.com/datomicals](https://thedoginalsexplorer.com/datomicals), API at `/v1/datomicals/*`. Passes every vector; its block fingerprints match dogex from activation |

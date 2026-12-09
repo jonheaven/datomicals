@@ -2,7 +2,7 @@
 
 The [doginals.lol](https://doginals.lol/datomicals/studio) studio ships six default Ðatomicals projects. They are ordinary mints with chosen parameters, not protocol changes. Each uses a mechanic that came from Atomicals (by Arthur and the Atomicals contributors) and is missing from DRC-20, Dunes and Ðalkanes, and each learns from a project on Bitcoin.
 
-Nothing here is published by this repo. Names are first-is-first by commit (§10.2): whoever publishes a name first owns it. The builders are in dig (`packages/digweb/src/lib/datomicals/defaults.ts`, tests in `defaults.test.ts`). dogex runs the exact payloads through its block pipeline in `studio_defaults_through_the_pipeline` (`src/indexer/datomicals/e2e_tests.rs`, payloads in `vectors/studio-defaults.json`).
+Nothing here is published by this repo. Names are first-is-first by commit (§10.2): whoever publishes a name first owns it. The builders are in wow (`packages/wowweb/src/lib/datomicals/defaults.ts`, tests in `defaults.test.ts`). dogex runs the exact payloads through its block pipeline in `studio_defaults_through_the_pipeline` (`src/indexer/datomicals/e2e_tests.rs`, payloads in `vectors/studio-defaults.json`).
 
 Names and deploys mine on `d06e` ("doge"): 4 hex digits, about 65,000 tries. Bork mints need only `b0` on the reveal (about 256 tries).
 
@@ -21,7 +21,7 @@ Tickers are namespaced per protocol: a DRC-20 or Ðune with the same letters is 
 
 The realm and the container carry their rules as starting state: an NFT's `init` is its payload minus `args` (§9.2), so no `mod` is needed before claims open. Claims read the rules after block `commit_height − 1` (§10.6), so a claim must be committed at least one block after the realm or container's reveal. The owner can still change the rules with `mod` until it seals the realm or container (§12.3).
 
-An update (`mod`, `evt`, `sl`) must move the NFT. dig's `updateDatomical` builds a reveal whose inputs are the envelope parts and then the NFT's coin, with one output back to the wallet. By §11.1 the NFT lands on output 0; with `sl` it is sealed instead.
+An update (`mod`, `evt`, `sl`) must move the NFT. wow's `updateDatomical` builds a reveal whose inputs are the envelope parts and then the NFT's coin, with one output back to the wallet. By §11.1 the NFT lands on output 0; with `sl` it is sealed instead.
 
 ## What they learn from on Bitcoin
 
