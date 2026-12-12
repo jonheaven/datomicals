@@ -627,6 +627,7 @@ This is a suggested HTTP shape, and the one dogex serves. The response schemas a
 - **Units cost DOGE.** One unit is one koinu, so 1,000,000 units of any DARC-20 token always sit on at least 0.01 DOGE. Deployers choose `mint_amount × max_mints` with that backing in mind.
 - **Commit/reveal.** Build the redeem from the exact pushes, fund P2SH, wait for confirmation (a reveal MAY also be broadcast in the same block), then reveal. The key in the lock SHOULD be a fresh key. Anyone holding it can reveal, but only the committed content.
 - **Grinding.** Re-sign for every bitwork try (§8.3). Keep continuation signatures `ALL|ANYONECANPAY`.
+- **Sign input 0 with `SIGHASH_ALL`.** Wallets MUST sign the reveal's input 0 with hash type `0x01`. A legacy P2SH signature can use `SIGHASH_NONE` or `SIGHASH_SINGLE`; a reveal signed that way lets whoever relays or mines it rewrite output 0 and take the minted atomical or name. Upstream's Taproot reveals use the default sighash, which covers every output. Profile 2 (§21) makes this a consensus rule.
 - **Fee bumping.** Re-signing the reveal changes its txid. Names are ordered by the commit, so this is safe for names. It is not safe for a `bitworkr`.
 - **Don't mix.** Use coin control. Keep each atomical on its own UTXO, and never spend one as a fee input.
 
@@ -729,6 +730,18 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | D14 | **Upstream behaviour kept on purpose:** names need commit vout 0; rule bitwork is a string match; a rule with neither outputs nor bitwork is refused; a subrealm's parent only needs to exist; a `dmt` mint replaces same-token units transferred onto output 0; only the first payment marker in a transaction is read (fixed in v0.2.4). | Faithful port. These are upstream rules that v0.1 did not spell out. |
 | D15 | **No AVM.** | Upstream's AVM is beta and testnet-only. Contracts on Dogecoin are Ðalkanes. |
 | D16 | **Realms are separate from ÐNS.** | Different protocols with different rules. Merging them would change ÐNS, which is live. |
+
+## 21. Profile 2 (activates at height `H`, `H` to be announced)
+
+**Status: draft, not scheduled.** This section applies to blocks at height ≥ `H` only. `H` will be announced here, in the CHANGELOG and as the reference constant `DATOMICALS_PROFILE2_HEIGHT` (currently `None`), well before it is reached. Below `H` nothing changes, and no stored state changes. Vectors: [vectors/profile2.json](vectors/profile2.json).
+
+### 21.1 Input 0 signs `SIGHASH_ALL`
+
+Add to §4.3: the envelope on input 0 counts only if its signature (the push just before the redeem script) ends in the hash-type byte **`0x01`**. With any other byte (`SIGHASH_NONE` `0x02`, `SIGHASH_SINGLE` `0x03`, any `ANYONECANPAY` form such as `0x81`, or undefined bits such as `0x41`), the transaction is read as if input 0 had no envelope (§18): no operation, and its atomicals move by the ordinary transfer rules (§11). Continuation inputs (§4.4) are not affected and may keep `ALL|ANYONECANPAY`.
+
+The script already proves the signature valid (the reveal is a valid transaction), so only the byte is read; no signature check is added.
+
+*(Informative: why.)* A reveal whose input 0 is signed `NONE` or `SINGLE` does not commit to output 0, so a relayer or a miner can move the mint (an NFT, a name, the first `dmt` units) to its own output. §15 already tells wallets to sign `ALL`; Profile 2 makes indexers ignore reveals that did not, so the loss cannot happen through a wallet mistake. `ALL|ANYONECANPAY` is excluded too, to keep the rule one byte and to stop others adding inputs to a reveal.
 
 ## Appendix A. Differences from Bitcoin Atomicals
 

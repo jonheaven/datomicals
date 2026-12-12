@@ -29,6 +29,12 @@ This note is for indexer and wallet authors. It is informative: [spec.md](spec.m
 6. **Status on read** (§10.2, §10.4). Name and subname status are pure functions of the candidate list and a height. Do not store them.
 7. **Undo** (§13). Every write, including the commit index, must be undoable per block.
 
+## Known costs
+
+- **Folding `mod` state must be linear** (§12.1). An `init` can hold about 28,000 keys in one standard reveal, and rule-based claims (§10.3) and `dmitem` claims (§10.7) fold the parent's state for every claim. With list-backed maps (search the list per key) each fold is quadratic in the key count; about 100 such claims per block can stall an indexer. Use an insertion-ordered hash map: replacing a key keeps its slot, a new key goes last, a delete keeps the others in order, so the result and its key order are exactly those of the list version. dogex did this on 2026-12-11 and keeps the old fold as a test oracle; it also memoises folded state within one block (states below the block's height cannot change inside it, and the memo is dropped at the end of the block, so reorgs need nothing).
+- **Storage amplification from `mod` and `evt` (not fixed).** A `mod` or `evt` is recorded per atomical it applies to (§12), and upstream does the same. dogex stores the whole payload once per NFT moving through the transaction, and its block undo log keeps a copy too. One standard 100 KB transaction with a ~50 KB payload and ~330 NFT inputs writes about 16 MB; a mined 1 MB transaction could write about 1.6 GB. The fee pays for the bytes once, the indexer stores them hundreds of times. An indexer SHOULD store the payload once (keyed by txid) and reference it per atomical; a future profile may cap the payload size of `mod`/`evt`. No rule change is proposed yet.
+- **Profile 2** (§21) is drafted, not scheduled. dogex: `DATOMICALS_PROFILE2_HEIGHT = None` in `src/indexer/datomicals/core.rs`; the check is in `ledger::read_envelope`.
+
 ## Testing
 
 - Load `vectors/*.json` directly. Every case has inputs and an expected result.

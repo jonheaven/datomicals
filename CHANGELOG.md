@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (2026-12-11)
+
+From a review of the reference against this text. No rule changes before Profile 2; nothing recorded changes.
+
+- §15: wallets MUST sign the reveal's input 0 with `SIGHASH_ALL` (`0x01`). A `NONE` or `SINGLE` signature lets a relayer or miner take the mint.
+- §21 (new, draft, **not scheduled**): Profile 2 at a height `H` to be announced. From `H`, an envelope on input 0 counts only if its signature's hash-type byte is `0x01`; otherwise the transaction carries no operation. Reference constant `DATOMICALS_PROFILE2_HEIGHT = None`. New `vectors/profile2.json`: the `nft-basic` reveal with five hash-type bytes, and three ways to replay `ledger.json` (Profile 2 on; `0x81` reveals with Profile 2 off: unchanged; `0x81` reveals with Profile 2 on: no atomical created).
+- IMPLEMENTATION.md: two costs written down. Folding `mod` state must be linear (the reference's list-backed fold was quadratic in the key count; fixed with an insertion-ordered hash map, same order and result). Storage amplification from `mod`/`evt` payloads on many NFTs is a known cost, not fixed.
+
 ## 1.0 (2026-12-01)
 
 First stable version. The 0.2.x numbers were drafts; nothing on mainnet depended on them (by block 6,481,000 the only Datomicals operations were the `zoomies` and `suchwork` `dft` deploys and one `dmt`), so these corrections are made before 1.0 rather than as a compatibility break. Rules brought back in line with atomicals-electrumx `8df2374`, found by reading it against this spec; credit to @reallyshadydev (PR #2).
