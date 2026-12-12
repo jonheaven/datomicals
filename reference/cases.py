@@ -108,6 +108,28 @@ TRANSFERS = [
     dict(name="routing: x with more nfts than outputs, the rest go to output 0",
          inputs={0: [[N1, "NFT", 1_000_000], [N2, "NFT", 1_000_000]]},
          outputs=[o(1_000_000)], op="x", cbor_payload={}, upstream=True),
+    # Zero-value spendable outputs (spec 1.1.1 §11.3): an output reached with units left is used even
+    # at value 0. It takes 0 units, counts for steps 2 and 3, and a 0-unit placement is not recorded.
+    # Upstream records a 0-unit entry there (Appendix A, A30), so none of these is marked equal.
+    dict(name="zero value: the second ft uses a zero-value output, gets 0 units and burns (no fallback)",
+         inputs={0: [[A, "FT", 1_000_000]], 1: [[B, "FT", 500_000]]},
+         outputs=[o(1_000_000), o(0)], upstream=False),
+    dict(name="zero value: output 0 is passed with 0 units", inputs={0: [[A, "FT", 1_000_000]]},
+         outputs=[o(0), o(1_000_000)], upstream=False),
+    dict(name="zero value: the next ft starts after a zero-value output the previous one used",
+         inputs={0: [[A, "FT", 1_000_000]], 1: [[B, "FT", 500_000]]},
+         outputs=[o(1_000_000), o(0), o(500_000)], upstream=False),
+    dict(name="zero value: an output after the units run out is not used",
+         inputs={0: [[A, "FT", 1_000_000]], 1: [[B, "FT", 1_000_000]]},
+         outputs=[o(1_000_000), o(0), o(1_000_000)], upstream=False),
+    dict(name="zero value: split y walks a zero-value output with 0 units", inputs={0: [[A, "FT", 1_000_000]]},
+         outputs=[o(0), o(1_000_000)], op="y", payload={A: 0}, upstream=False),
+    dict(name="zero value: custom colour z puts nothing on a zero-value output", inputs={0: [[A, "FT", 1_000_000]]},
+         outputs=[o(0), o(1_000_000)], op="z", payload={A: {"0": 500_000, "1": 500_000}}, upstream=False),
+    dict(name="zero value: an nft goes to a zero-value output like any usable output", inputs={0: [[N1, "NFT", 1_000_000]]},
+         outputs=[o(0), o(1_000_000)], upstream=False),
+    dict(name="deviation: z moves an nft held on a zero-value input (upstream burns it)", inputs={0: [[N1, "NFT", 0]]},
+         outputs=[o(1_000_000), o(1_000_000)], op="z", payload={N1: {"1": 1}}, upstream=False),
 ]
 
 MOD_HISTORIES = [
@@ -117,6 +139,16 @@ MOD_HISTORIES = [
     dict(name="scalar does not replace a map (delete first)", updates=[{"k": {"v": 1}}, {"k": 5}]),
     dict(name="falsy value is replaced by a map", updates=[{"k": 0}, {"k": {"v": 1}}]),
     dict(name="subrealm rules", updates=[{"subrealms": {"rules": [{"p": "[a-z]{3,}", "o": {P2PKH: {"v": 10_000_000}}}]}}]),
+    # spec 1.1.1 §12.1: what the text now spells out (dogex, the reference, TDE and upstream agree)
+    dict(name="$a inside a map the update merges into is skipped", updates=[{"x": {"y": 1}}, {"x": {"$a": 1, "z": 2}}]),
+    dict(name="$a inside a map that replaces a value is stored as it is", updates=[{"x": {"$a": 1}}]),
+    dict(name="a delete cannot remove a nested $a", updates=[{"x": {"$a": 1, "y": 1}}, {"$a": 1, "x": {"$a": True, "y": True}}]),
+    dict(name="args below the top level is stored", updates=[{"args": {"i": True}, "x": {"args": 1}}]),
+    dict(name="$a true is a set, not a delete (booleans are not integers)", updates=[{"a": 1}, {"$a": True, "a": True}], cbor=True),
+    dict(name="$a 1.0 is a set, not a delete (floats are not integers)", updates=[{"a": 1}, {"$a": 1.0, "a": True}], cbor=True),
+    dict(name="$a 2 is a set", updates=[{"a": 1}, {"$a": 2, "b": 1}]),
+    dict(name="an init with $a 1 is a delete and folds to the empty state",
+         updates=[{"$a": 1, "subrealms": {"rules": [{"p": "[a-z]+", "bitworkc": "any"}]}}]),
 ]
 
 BITWORK_TXID = "0000a7f3c1e5d2b4a69788716253443526170899aabbccddeeff001122334455"

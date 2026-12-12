@@ -641,11 +641,177 @@ def scenarios() -> List[Dict[str, Any]]:
            "order (here not the first in compact-id text order)")
     out.append(s.out())
 
+    # 19 ----------------------------------------------------------------- md null (1.1.1)
+    s = Sc("md-null", "a dft deploy with md null is fixed mode, as upstream; md false (a boolean) and md 2 are invalid")
+    base = {"bitworkc": "0000", "mint_amount": 1_000_000, "mint_height": 0, "max_mints": 3}
+    deps = {t: s.commit(t, "dft", {"args": {"request_ticker": t, "md": md, **base}}, prefix="0000")
+            for t, md in (("mdnull", None), ("mdzero", 0), ("mdfalse", False), ("mdtwo", 2))}
+    s.mine("commits")
+    for t, c in deps.items():
+        s.reveal(t + "-r", c, [(1_000_000, P(1))])
+    s.mine("md null and md 0 deploy in fixed mode; md false and md 2 are invalid (no atomical, no ticker)")
+    s.empty(30)
+    mn = s.commit("mn", "dmt", {"args": {"mint_ticker": "mdnull"}})
+    s.mine("ticker verified")
+    s.reveal("mn-r", mn, [(1_000_000, P(2))])
+    s.mine("a dmt mints the md-null ticker like any fixed-mode ticker")
+    out.append(s.out())
+
+    # 20 ----------------------------------------------------------------- the NAME_WINDOW boundary (1.1.1)
+    s = Sc("name-boundary", "a verified ticker is displaced at age exactly NAME_WINDOW by a claim whose commit shares "
+           "its block with a lower tx index; later transactions in that block see the new candidate")
+    dft_args = {"request_ticker": "edge", "bitworkc": "0000", "mint_amount": 1_000_000, "mint_height": 0, "max_mints": 10}
+    eb = s.commit("eb", "dft", {"args": dict(dft_args, nonce=1)}, prefix="0000")
+    ea = s.commit("ea", "dft", {"args": dict(dft_args, nonce=2)}, prefix="0000")
+    s.mine("block c: both commits for 'edge'; B has tx index 0, A tx index 1")
+    s.reveal("ea-r", ea, [(1_000_000, P(1))])
+    s.mine("A reveals first: A is the candidate (pending)")
+    s.empty(27)
+    m1 = s.commit("m1", "dmt", {"args": {"mint_ticker": "edge", "nonce": 1}})
+    m2 = s.commit("m2", "dmt", {"args": {"mint_ticker": "edge", "nonce": 2}})
+    s.mine("block c+29: two dmt commits")
+    s.reveal("m1-r", m1, [(1_000_000, P(4))])
+    s.reveal("eb-r", eb, [(1_000_000, P(2))])
+    s.reveal("m2-r", m2, [(1_000_000, P(5))])
+    s.mine("block c+30: A is verified and the first dmt mints A's token; B reveals at age 30 with the earlier commit "
+           "key and displaces A; B is verified at once, so the second dmt mints B's token")
+    s.mine("block c+31: B holds the ticker for good")
+    out.append(s.out())
+
+    # 21 ----------------------------------------------------------------- payments need a verified parent (1.1.1)
+    s = Sc("parent-verified", "a subrealm payment counts only while the parent is the verified candidate for its name, "
+           "as upstream; a payment recorded before the parent is displaced stands")
+    hb = s.commit("hb", "nft", {"args": {"request_realm": "host", "bitworkc": "0000", "nonce": 1}}, prefix="0000")
+    ha = s.commit("ha", "nft", {"args": {"request_realm": "host", "bitworkc": "0000", "nonce": 2}}, prefix="0000")
+    so = s.commit("so", "nft", {"args": {"request_realm": "solo", "bitworkc": "0000"}}, prefix="0000")
+    s.mine("block c: realm commits; for 'host', B has tx index 0 and A tx index 1")
+    har = s.reveal("ha-r", ha, [(1_000_000, P(1))])
+    sor = s.reveal("so-r", so, [(1_000_000, P(1))])
+    s.mine("A and 'solo' reveal: both candidates are pending")
+    aid, sid = f"{ha['txid']}i0", f"{so['txid']}i0"
+    pay = P(9)
+    rules = {"subrealms": {"rules": [{"p": "[a-z]+", "o": {pay: {"v": 2_000_000}}}]}}
+    ma, ms = s.commit("ma", "mod", rules), s.commit("ms", "mod", rules)
+    s.mine()
+    s.tx(tid("pv-mod-a"), [(f"{ma['txid']}:0", ma["ss"]), (f"{har['txid']}:0", "")], [(1_000_000, P(1))])
+    s.tx(tid("pv-mod-s"), [(f"{ms['txid']}:0", ms["ss"]), (f"{sor['txid']}:0", "")], [(1_000_000, P(1))])
+    s.mine("both pending realms publish paid rules")
+    claims = {n: s.commit(n, "nft", {"args": {"request_subrealm": n, "parent_realm": p, "claim_type": "rule"}})
+              for n, p in (("early", aid), ("edge", aid), ("after", aid), ("one", sid))}
+    s.mine()
+    for n, c in claims.items():
+        s.reveal(n + "-r", c, [(1_000_000, P(2))])
+    s.mine("four rule claims: three under A, one under 'solo' (rule claims do not need a verified parent)")
+    cid = {n: f"{c['txid']}i0" for n, c in claims.items()}
+    mk = lambda c: d.payment_marker_script(0x70, d.parse_compact_id(c)).hex()
+    s.tx(tid("pv-pay-early"), [(s.fund(), "")], [(2_000_000, pay), (0, mk(cid["early"]))])
+    s.tx(tid("pv-pay-one"), [(s.fund(), "")], [(2_000_000, pay), (0, mk(cid["one"]))])
+    s.mine("payments for 'early' and 'one' while both parents are pending: not recorded")
+    s.empty(23)
+    s.tx(tid("pv-pay-edge"), [(s.fund(), "")], [(2_000_000, pay), (0, mk(cid["edge"]))])
+    s.reveal("hb-r", hb, [(1_000_000, P(3))])
+    s.tx(tid("pv-pay-after"), [(s.fund(), "")], [(2_000_000, pay), (0, mk(cid["after"]))])
+    s.tx(tid("pv-pay-one2"), [(s.fund(), "")], [(2_000_000, pay), (0, mk(cid["one"]))])
+    s.mine("block c+30: 'edge' is paid while A is the verified candidate; B's reveal (earlier commit key) then "
+           "displaces A, so the payment for 'after' is not recorded; 'solo' is verified, so 'one' is paid now")
+    s.tx(tid("pv-pay-early2"), [(s.fund(), "")], [(2_000_000, pay), (0, mk(cid["early"]))])
+    s.mine("A no longer holds 'host': a new payment for 'early' is not recorded; 'edge' stays paid")
+    s.empty(3)
+    out.append(s.out())
+
+    # 22 ----------------------------------------------------------------- rule-set scope, o cap, init state (1.1.1)
+    s = Sc("rule-sets", "a rules object is valid or not as a whole; a rule with no outputs and no bitwork fails only "
+           "the claims it matches first; o holds at most 64 entries; every atomical (an FT too) starts from init")
+    pay = P(9)
+    any_rules = {"rules": [{"p": "[a-z]+", "bitworkc": "any"}]}
+    realm_rules = {
+        "free": [{"p": "a[a-z]*"}, {"p": "[b-z][a-z]*", "o": {pay: {"v": 1_000_000}}}],
+        "falsy": [{"p": "[a-z]+", "bitworkc": "", "o": {pay: {"v": 1_000_000}}}],
+        "upper": [{"p": "[a-z]+", "o": {pay.upper(): {"v": 1_000_000}}}],
+        "capa": [{"p": "[a-z]+", "o": {f"00{i:02x}": {"v": 1} for i in range(64)}}],
+        "capb": [{"p": "[a-z]+", "o": {f"00{i:02x}": {"v": 1} for i in range(65)}}],
+    }
+    parents = {r: s.commit(r, "nft", {"args": {"request_realm": r, "bitworkc": "0000"}, "subrealms": {"rules": rl}},
+                           prefix="0000") for r, rl in realm_rules.items()}
+    parents["ftpar"] = s.commit("ftpar", "dft", {"args": {"request_ticker": "ftpar", "bitworkc": "0000", "mint_amount": 1_000_000,
+                                                          "mint_height": 0, "max_mints": 5}, "subrealms": any_rules}, prefix="0000")
+    parents["adel"] = s.commit("adel", "nft", {"args": {}, "$a": 1, "subrealms": any_rules})
+    parents["atrue"] = s.commit("atrue", "nft", {"args": {}, "$a": True, "subrealms": any_rules})
+    s.mine("parents commit with rules in their payload: the payload minus args is each one's init state")
+    for r, c in parents.items():
+        s.reveal(r + "-r", c, [(1_000_000, P(1))])
+    s.mine("parents revealed: realms free, falsy, upper, capa, capb; the dft 'ftpar'; two plain NFTs")
+    pid = {r: f"{c['txid']}i0" for r, c in parents.items()}
+    subs = [("free", "abc"), ("free", "bob"), ("falsy", "abc"), ("upper", "abc"), ("capa", "abc"), ("capb", "abc"),
+            ("ftpar", "kid"), ("adel", "kid"), ("atrue", "kid")]
+    cl = {(p, n): s.commit(f"{p}-{n}", "nft", {"args": {"request_subrealm": n, "parent_realm": pid[p], "claim_type": "rule"}})
+          for p, n in subs}
+    s.mine()
+    for (p, n), c in cl.items():
+        s.reveal(f"{p}-{n}-r", c, [(1_000_000, P(2))])
+    s.mine("'abc' under free matches the free rule first: invalid; 'bob' matches the paid rule: a candidate; "
+           "falsy (bitworkc ''), upper (an upper-case o key) and capb (65 o entries) have no valid rules: invalid; "
+           "capa (64 entries) is valid; the dft's init rules work; an init with $a 1 folds to nothing; $a true is a set")
+    s.empty(27)
+    s.tx(tid("rs-pay-bob"), [(s.fund(), "")],
+         [(1_000_000, pay), (0, d.payment_marker_script(0x70, d.parse_compact_id(f"{cl[('free', 'bob')]['txid']}i0")).hex())])
+    s.mine("'free' is verified, so the payment for 'bob' is recorded")
+    s.empty(3)
+    out.append(s.out())
+
+    # 23 ----------------------------------------------------------------- zero-value outputs (1.1.1)
+    s = Sc("zero-value", "a zero-value spendable output is used with 0 units and records nothing; an nft on a "
+           "zero-value input moves under z")
+    n = s.commit("n", "nft", {"args": {"nonce": 23}})
+    nid = f"{n['txid']}i0"
+    fa = s.commit("fa", "ft", {"args": {"request_ticker": "zva", "bitworkc": "0000"}}, prefix="0000")
+    fb = s.commit("fb", "ft", {"args": {"request_ticker": "zvb", "bitworkc": "0000"}}, prefix="0000")
+    zc = s.commit("z", "z", {nid: {"1": 1}})
+    s.mine("commits")
+    nr = s.reveal("n-r", n, [(0, P(1))])
+    far = s.reveal("fa-r", fa, [(1_000_000, P(1))])
+    fbr = s.reveal("fb-r", fb, [(500_000, P(1))])
+    s.mine("an nft minted onto a zero-value output 0; two direct fts")
+    s.tx(tid("zv-ft"), [(f"{far['txid']}:0", ""), (f"{fbr['txid']}:0", "")], [(1_000_000, P(2)), (0, P(3))])
+    s.mine("zva fills output 0; zvb starts at output 1, worth 0: it is used with 0 units, so there is no fallback "
+           "and zvb's 500,000 units burn; nothing is recorded on output 1")
+    s.tx(tid("zv-z"), [(f"{zc['txid']}:0", zc["ss"]), (f"{nr['txid']}:0", "")], [(1_000_000, P(4)), (1_000_000, P(5))])
+    s.mine("z moves the nft from its zero-value input to output 1 (upstream burns it)")
+    out.append(s.out())
+
+    # 24 ----------------------------------------------------------------- empty payloads (1.1.1)
+    s = Sc("empty-payload", "an empty payload is invalid while input 1 spends an output of the same commit transaction, "
+           "so a miner cannot empty a payload by re-encoding a continuation push")
+
+    def part2(op, chunks):
+        pushes = d.envelope_pushes(op, chunks)
+        red = d.build_committed_redeem(PK, pushes)
+        return (b"".join(d.push(q) for q in pushes) + d.push(SIG) + d.push(red)).hex(), d.p2sh_script(red).hex()
+    whole = cbor_strict.dumps({"args": {"nonce": 24}})
+    e0, e1 = part2("nft", []), part2("+", [whole])
+    cts = {k: tid("ep-commit-" + k) for k in ("honest", "cut", "plain", "alone")}
+    s.tx(cts["honest"], [(s.fund(), "")], [(1_000_000, e0[1]), (1_000_000, e1[1])])
+    s.tx(cts["cut"], [(s.fund(), "")], [(1_000_000, e0[1]), (1_000_000, e1[1])])
+    s.tx(cts["plain"], [(s.fund(), "")], [(1_000_000, e0[1]), (1_000_000, P(7))])
+    s.tx(cts["alone"], [(s.fund(), "")], [(1_000_000, e0[1])])
+    s.mine("commits: the 'nft' part for input 0 carries no chunk; the whole payload is in a '+' part")
+    ss1 = bytes.fromhex(e1[0])
+    assert ss1[:5] == b"\x04atom"
+    s.tx(tid("ep-honest"), [(f"{cts['honest']}:0", e0[0]), (f"{cts['honest']}:1", e1[0])], [(1_000_000, P(1))])
+    s.tx(tid("ep-cut"), [(f"{cts['cut']}:0", e0[0]), (f"{cts['cut']}:1", "4c04" + ss1[1:].hex())], [(1_000_000, P(1))])
+    s.tx(tid("ep-plain"), [(f"{cts['plain']}:0", e0[0]), (f"{cts['plain']}:1", "")], [(1_000_000, P(1))])
+    s.tx(tid("ep-alone"), [(f"{cts['alone']}:0", e0[0]), (s.fund(), "")], [(1_000_000, P(1))])
+    s.mine("honest: input 1 completes the payload and it mints; cut: input 1's 'atom' push was re-encoded "
+           "(OP_PUSHDATA1), collection stops and the payload would be empty: invalid; plain: input 1 spends the commit "
+           "transaction's other output, the payload is empty: invalid; alone: input 1 comes from elsewhere, the empty "
+           "payload means {} and a plain nft mints")
+    out.append(s.out())
+
     return out
 
 
 def main() -> None:
-    doc = {"spec": "datomicals ledger", "version": "1.0",
+    doc = {"spec": "datomicals ledger", "version": "1.1.1",
            "note": "Apply each step in order to a fresh indexer with the given activation height. "
                    "A step is a block or a rewind of the tip block. 'expect' is the canonical snapshot "
                    "(reference/ledger.py Ledger.snapshot) after that step.",

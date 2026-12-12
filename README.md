@@ -6,7 +6,7 @@ Datomicals (written Ðatomicals in some UIs) is a Dogecoin metaprotocol. It is a
 
 | | |
 | --- | --- |
-| Status | **Version 1.0.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
+| Status | **Version 1.1.1.** Mainnet activation at block 6,479,550 (chosen 2026-11-30, tip 6,479,481 at 19:26 UTC). |
 | Normative spec | [spec.md](spec.md) (processing order §18, pitfalls §19, design decisions §20) |
 | Porting notes | [PORTING.md](PORTING.md): what changed from Bitcoin Atomicals and why |
 | Envelope | P2SH scriptSig `"atom" <op> <CBOR chunks…> <sig> <redeem>`, with the content-binding committed lock |
@@ -68,7 +68,7 @@ ATOMICALS_ELECTRUMX=/path/to/atomicals-electrumx python crosscheck_upstream.py
 DOGECOIND=/path/to/dogecoind python regtest_check.py   # throwaway regtest node
 ```
 
-At v1.0 the cross-check gives 88/88 cases equal to atomicals-electrumx `8df2374` on non-deviating cases, and `check_ledger.py` passes all 18 ledger scenarios. These cover transfers and routing edge cases, `mod` folding, bitwork, perpetual bitwork, names, same-block name races, reorgs, payments and container proofs. The regtest check passed on Dogecoin Core 1.14.9 with standardness enforced.
+At v1.0 the cross-check gives 88/88 cases equal to atomicals-electrumx `8df2374` on non-deviating cases, and `check_ledger.py` passes all 18 ledger scenarios. At 1.1.1 `check_ledger.py` passes all 24. These cover transfers and routing edge cases, `mod` folding, bitwork, perpetual bitwork, names, same-block name races, reorgs, payments and container proofs. The regtest check passed on Dogecoin Core 1.14.9 with standardness enforced.
 
 Launching an indexer and the first mints: [LAUNCH.md](LAUNCH.md).
 

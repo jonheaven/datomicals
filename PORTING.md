@@ -54,7 +54,7 @@ The Atomicals Virtual Machine is not ported. It lives on an unmerged beta branch
 ## 5. How to check an implementation
 
 1. Load every file in [vectors/](vectors/). Each case has inputs and an expected result.
-2. Replay [vectors/ledger.json](vectors/ledger.json): 17 multi-block scenarios with real scriptSigs, reorgs (up to three blocks deep), and the canonical state after each step (`reference/ledger.py` `Ledger.snapshot` defines the shape). This is the most complete check.
+2. Replay [vectors/ledger.json](vectors/ledger.json): 24 multi-block scenarios with real scriptSigs, reorgs (up to three blocks deep), and the canonical state after each step (`reference/ledger.py` `Ledger.snapshot` defines the shape). This is the most complete check.
 3. Compare block fingerprints (§13) with another indexer on mainnet after activation.
 
 dogex runs all of these in `cargo test --lib -- datomicals` (`src/indexer/datomicals/tests.rs`), plus end-to-end tests through its real block pipeline.

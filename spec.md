@@ -1,10 +1,10 @@
 # Datomicals specification
 
-Version 1.1.0. Status: **Mainnet activation is fixed at block 6,479,550 (§2).**
+Version 1.1.1. Status: **Mainnet activation is fixed at block 6,479,550 (§2).**
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119 and RFC 8174. Sections marked *(informative)* are not rules.
 
-Datomicals (written Ðatomicals in some UIs) is a port of the **Atomicals protocol** to Dogecoin. Atomicals was created by Arthur and the Atomicals contributors. Its reference indexer [atomicals-electrumx](https://github.com/atomicals/atomicals-electrumx) and CLI [atomicals-js](https://github.com/atomicals/atomicals-js) are MIT licensed. This document re-states the Atomicals rules for a chain with no SegWit or Taproot. Wherever the text says "as in Atomicals", the behaviour of atomicals-electrumx at commit `8df2374` (2025-03-27) is the reference, with every Bitcoin upgrade height treated as active. [Appendix A](#appendix-a-differences-from-bitcoin-atomicals) lists every place this spec differs from upstream.
+Datomicals (written Ðatomicals in some UIs) is a port of the **Atomicals protocol** to Dogecoin. Atomicals was created by Arthur and the Atomicals contributors. Its reference indexer [atomicals-electrumx](https://github.com/atomicals/atomicals-electrumx) and CLI [atomicals-js](https://github.com/atomicals/atomicals-js) are MIT licensed. This document re-states the Atomicals rules for a chain with no SegWit or Taproot. **This text is normative.** atomicals-electrumx at commit `8df2374` (2025-03-27), with every Bitcoin upgrade height treated as active, is informative background: where the text says "as in Atomicals" or "as upstream", it says where a rule came from, and the rule is what this text says. [Appendix A](#appendix-a-differences-from-bitcoin-atomicals) lists every intentional difference from upstream. A difference found later is settled under §2.1; it never makes upstream the rule.
 
 ## 1. Overview
 
@@ -36,6 +36,16 @@ No Datomicals rule applies below `ACTIVATION_HEIGHT`. An indexer MUST NOT recogn
 
 Nothing below the activation height is ever looked at: not commits, not reveals, and not P2SH outputs for the commit index (§4.3 rule 5). The first block whose transactions can mint is therefore `ACTIVATION_HEIGHT` itself, and only for a commit confirmed in that same block.
 
+### 2.1 Rule changes
+
+A *rule change* is any change to this text, to a constant or to a vector that can change what an indexer records for some transaction mined at or above `ACTIVATION_HEIGHT`: an atomical, a number, a name or subname status, a balance, a state, an event, a payment, a seal or a block fingerprint.
+
+- 1.1.1 is the last version whose rules apply from `ACTIVATION_HEIGHT`. Its changes were made before any indexer had replayed 1.1.0, and none of them changes a mainnet result (§21).
+- Every later rule change MUST take effect at a **future** activation height, written into this text together with the rule. The height MUST be published (spec.md and CHANGELOG in this repository) at least 43,200 blocks, about 30 days, before it is reached. Blocks below that height keep the earlier rule. A rule change MUST NOT apply from `ACTIVATION_HEIGHT`, and MUST NOT apply to any block mined before it was published.
+- So an indexer never has to replay because of a rule change: it keeps every rule with its height and switches at that height.
+- A change that cannot change any recorded result (wording, examples, informative sections, new vectors that the current rules already pass) MAY be published at any time. Its CHANGELOG entry says that it changes no result.
+- When an implementation is found to disagree with this text, the text decides. When the text itself is ambiguous, the maintainers publish the reading that every listed implementation already follows on every mined transaction as a clarification; if the implementations differ on some mined transaction, the chosen reading is a rule change and takes a future height. A difference from upstream found later is handled the same way: it is added to Appendix A, and upstream's behaviour is never adopted from activation.
+
 ## 3. Constants
 
 | Name | Value | Atomicals (BTC) | Notes |
@@ -55,6 +65,7 @@ Nothing below the activation height is ever looked at: not commits, not reveals,
 | `MAX_COMPACT_VOUT` | 100,000 | 100,000 | |
 | `PAYMENT_CODE` | `0xD3` | ASCII `atom` | §10.5 |
 | `MAX_CONTINUATIONS` | 63 | none | Continuation inputs read after input 0 (§4.4) |
+| `MAX_RULE_OUTPUTS` | 64 | none | Entries in one rule's `o` map (§10.6) |
 | `COMMIT_INDEX_DEPTH` | ≥ 1000 blocks | none | How long an indexer must remember P2SH outputs (§4.3 rule 5). dogex keeps 1,200 |
 | `CBOR_MAX_DEPTH` | 32 | none | §5.1 |
 
@@ -126,7 +137,8 @@ An envelope that fails any rule is ignored. That includes the classic Doginals `
   Collection stops at the first input that fails, and that input and every later one are ignored for the payload. They still count as ordinary inputs for transfers.
 - Input 64 and later are never read as continuations, even if they look like one.
 - A `+` envelope on input 0 is not an operation. The transaction is read as having no envelope.
-- Continuation inputs MAY sign `SIGHASH_ALL|SIGHASH_ANYONECANPAY`. Input 0 can then be re-signed during a bitworkr grind (§8.3) without re-signing them.
+- Continuation inputs MAY sign `SIGHASH_ALL|SIGHASH_ANYONECANPAY`. Input 0 can then be re-signed during a bitworkr grind (§8.3) without re-signing them. Wallets MUST sign every continuation input `SIGHASH_ALL` (`0x01`) or `SIGHASH_ALL|SIGHASH_ANYONECANPAY` (`0x81`) (§15). This is a wallet rule only: indexers do not read a continuation's hash type. A continuation signed any other way can be spent by anyone in another transaction, which makes the reveal invalid, and no indexer rule can stop that double spend.
+- **Empty payloads.** If the joined payload is empty (zero bytes) and input 1 spends an output of the commit transaction (`commit_txid`, any vout), whatever input 1's scriptSig, the operation is invalid: the transaction is read as if input 0 had no envelope (§5). Without this rule a miner could take a reveal whose input 0 carries no chunk, re-encode one push of input 1 non-minimally (§4.2) so that collection stops there, and turn the payload into `{}`; for `z` that burns every atomical on the inputs, for a name claim it mints a plain NFT. A non-empty part of a payload is never itself a valid payload, because a strict CBOR payload (§5.1) is one self-delimiting item with nothing after it, so only the empty case needs this rule. A miner cannot change which outpoint an input spends. Wallets SHOULD put the first chunk on input 0 and SHOULD encode an empty map as `a0` rather than as zero bytes. Vectors: [vectors/ledger.json](vectors/ledger.json) `empty-payload`.
 - The parts are joined in **input** order. Nothing requires continuation *j* to spend commit vout *j*, or every output of the commit transaction to be used. The committer chooses the order and the subset when signing (§4.1). Wallets SHOULD spend commit vout *j* on input *j*, as wow does, so the result is easy to check.
 
 The **commit** of an operation is the outpoint spent by input 0: `(commit_txid, commit_vout)`. `commit_height` is the height of the block that confirmed `commit_txid`.
@@ -149,7 +161,7 @@ The 100,000-byte standard transaction size allows about 58 full inputs (about 1,
 
 ## 5. Payload
 
-The joined payload MUST be **one CBOR data item** (RFC 8949) in the strict profile of §5.1, and nothing else. An empty payload (zero bytes) is allowed and means the empty map.
+The joined payload MUST be **one CBOR data item** (RFC 8949) in the strict profile of §5.1, and nothing else. An empty payload (zero bytes) is allowed and means the empty map, except when input 1 spends an output of the same commit transaction (§4.4).
 
 - The item MUST be a map.
 - `args`, `meta`, `ctx` and `init`, when present, MUST be maps.
@@ -195,7 +207,7 @@ Field meanings follow Atomicals:
 ## 6. Identifiers and numbering
 
 - **Atomical id**: `commit_txid ‖ LE32(commit_vout)`. That is 36 bytes, with the txid in internal byte order.
-- **Compact id**: `<txid in display hex>i<commit_vout>`, all lower case, with the vout in decimal and no leading zeros, `0 ≤ vout ≤ 100000`. Any other form is not a compact id.
+- **Compact id**: `<txid in display hex>i<commit_vout>`, all lower case, with the vout in decimal and no leading zeros, `0 ≤ vout ≤ 100000`. Any other form is not a compact id: upper-case hex, `i01`, `i+1`, `i 1` and `i1_0` are not, though upstream reads them (Appendix A, A29). This applies wherever a compact id is required: `parents` keys, `parent_realm`, `parent_container` and a rule's `o.id`.
 - **Atomical number**: a counter starting at 0. It goes to each valid mint in chain order (block height, then tx index; one mint per transaction). FT deploys count, `dmt` mints do not, and neither do failed mints.
 - **Ref** *(informative)*: Atomicals shows a `ref` (crockford base32 of the txid). Implementations MAY show it. It has no protocol meaning.
 
@@ -338,7 +350,7 @@ Checks, in order, after §9.1:
 2. `bitworkc` is set with a prefix of at least 4 hex digits (§8.2). It was already checked against the commit txid in §9.1 step 3.
 3. `mint_amount`, `mint_height` and `max_mints` are integers in the ranges above.
 4. `mint_bitworkc` and `mint_bitworkr`, when set, are valid bitwork strings.
-5. `md`, when present, is the integer 0 or 1. Absent means 0 (fixed mode).
+5. `md` absent or `null` means 0 (fixed mode), as upstream. Otherwise `md` MUST be the integer 0 or 1: `false`, `true`, `1.0`, `2` or a string makes the deploy invalid (booleans and floats are not integers, §5.1). Vectors: [vectors/ledger.json](vectors/ledger.json) `md-null`.
 6. When `md = 1`: the perpetual checks in §8.4.
 7. No earlier commit claims the ticker (§10.2).
 
@@ -381,7 +393,9 @@ A name claim (`request_realm` or `request_container` on `nft`, `request_ticker` 
 - Otherwise the mint is created and recorded as a claim. A claim revealed later can still displace one revealed earlier when its commit is earlier. That is why the window exists.
 - The first recorded claim in commit order is the **candidate**. At height *H* it is **verified** if `commit_height ≤ H − NAME_WINDOW`, and **pending** otherwise.
 
-Once verified, the name belongs to that atomical for good. A displaced claim stays an atomical (an NFT, or an FT for `ft`), but it does not own the name. A displaced `dft` deploy cannot be minted, because `dmt` needs a verified ticker.
+Verified is final except in one block. A claim displaces the candidate only when its commit key is earlier, and it must reveal within `NAME_WINDOW` blocks of its own commit. A verified candidate's commit is at `H − NAME_WINDOW` or earlier, so the only claim that can still displace it is one whose commit is in the **same block** as the candidate's commit, with a lower tx index, revealed in block `commit_height + NAME_WINDOW`, at age exactly 30. Inside that block, transactions before the displacing reveal see the old candidate as verified (a `dmt` mints its token, a payment counts under it, §10.5), and transactions after it see the new candidate, which is verified at once. From block `commit_height + NAME_WINDOW + 1` on, the name belongs to the candidate for good. Wallets avoid the case by revealing only after the commit confirms (§15). Vectors: [vectors/ledger.json](vectors/ledger.json) `name-boundary`.
+
+A displaced claim stays an atomical (an NFT, or an FT for `ft`), but it does not own the name. A displaced `dft` deploy cannot be minted, because `dmt` needs a verified ticker.
 
 Ordering by commit is safe only because the committed lock (§4.1) fixes each part at commit time. With an unbound lock, a watcher could copy a revealed name into its own earlier commit. A committer who splits a claim over continuation inputs can still choose among their own parts at reveal time (§4.1), which is no more than one commit per variant would give them.
 
@@ -395,7 +409,7 @@ Tickers are one namespace (for `ft` and `dft`), realms are another, and containe
 
 1. `request_subrealm` is a valid subname (§10.1).
 2. The mint is not immutable.
-3. `parent_realm` is a compact id of an existing atomical. As upstream, nothing more is checked about the parent here; a parent that is not a realm simply has no `subrealms` rules, so only a direct claim can succeed.
+3. `parent_realm` is a compact id of an existing atomical. As upstream, nothing more is checked about the parent here: it may be pending, displaced, or not a realm at all. Any atomical, an FT included, can carry `subrealms` rules in its state, which starts from its `init` (§12.1). A payment, unlike the claim, needs a verified parent (§10.5).
 4. If `claim_type` is `"direct"`: the parent atomical MUST be on one of this transaction's inputs. The claim counts as paid ("parent").
 5. Else `claim_type` MUST be `"rule"`, and:
    1. the parent's state after block `commit_height − RULES_DELAY`, at path `subrealms`, MUST be a valid rules object (§10.6);
@@ -403,7 +417,7 @@ Tickers are one namespace (for `ft` and `dft`), realms are another, and containe
    3. if the rule sets `bitworkc` (not `null`, not `"any"`), the mint's own `bitworkc` MUST be the **same string**. The same holds for `bitworkr`. The mint's bitwork was already checked against its txids in §9.1 step 3, so this is a string comparison, not a new txid check. `"0000"` in a rule is not met by a mint that sets `"00000"`;
    4. if the rule has an `o` map, the claim needs a payment (§10.5);
    5. else, if the rule names `bitworkc` or `bitworkr` (including `"any"`), the claim counts as paid ("bitwork");
-   6. else (no `o` and no bitwork) the mint is invalid. A rule like that would let anyone take any matching name for free, and upstream refuses it too.
+   6. else (no `o` and no bitwork) the mint is invalid. A rule like that would let anyone take any matching name for free. The rules object stays valid (§10.6): only a claim whose **first** matching rule is that one fails, and a name that matches an earlier rule with outputs or bitwork can still be claimed. Upstream refuses the whole rule set instead, so that no rule-based claim under that parent works ([Appendix A](#appendix-a-differences-from-bitcoin-atomicals), A26). Vectors: [vectors/ledger.json](vectors/ledger.json) `rule-sets`.
 6. At the reveal height, the name's status (§10.4) is not `verified` and not `pending_previous_candidate_payment`.
 
 The name is first-is-first under the parent (§10.4). A subname mint is **invalid** (no atomical is created) when, at its reveal height, the name's status is already `verified` or `pending_previous_candidate_payment`. A subrealm's full name is `parent.sub`.
@@ -434,8 +448,11 @@ How an indexer reads payments, for each transaction, **after** its mint and tran
    2. the id MUST be an existing atomical whose subtype is `subrealm` (kind `0x70`) or `dmitem` (kind `0x64`), recorded as a candidate under its parent and name;
    3. the candidate MUST be rule-based with an `o` map (not "parent" or "bitwork");
    4. the block height MUST be ≤ the candidate's `commit_height + SUBNAME_PAYMENT_WINDOW`;
-   5. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction's transfer (§11, §18 step 5) put on that output are ≥ `v`. Units already on an input do not count; they must be moved onto the output by this transaction. Units a `dmt` in this same transaction mints onto the output do not count either: upstream checks the transfer's colouring only;
-   6. if all hold, the payment is recorded at this height.
+   5. the candidate's **parent MUST resolve to a verified name** at this height, as upstream (which needs the parent's `$full_realm_name` or `$container`). For a container item, the parent is a container whose container name status (§10.2) is `verified` with that container as the candidate. For a subrealm, the parent is a realm whose realm name status is `verified` with that realm as the candidate, or a subrealm whose subname status (§10.4) under its own parent is `verified` with it as the candidate and whose own parent resolves the same way, up to a realm. Status is read as it stands when this transaction is processed (§18), after the earlier transactions of the block;
+   6. **every** entry of `o` MUST be met by some output of this same transaction: the output's scriptPubKey (lower-case hex) equals the key exactly, and its value is ≥ `v` koinu, or, when `id` is set, the units of that token that this transaction's transfer (§11, §18 step 5) put on that output are ≥ `v`. Units already on an input do not count; they must be moved onto the output by this transaction. Units a `dmt` in this same transaction mints onto the output do not count either: upstream checks the transfer's colouring only;
+   7. if all hold, the payment is recorded at this height. The order of checks 1 to 6 does not change the result.
+
+**Parent status.** A payment made while the parent is pending, after it was displaced, or when the parent is not a realm or container is not recorded. A later payment inside the window counts once the parent is verified. A recorded payment is never undone, except by a reorg (§13). So a paid subrealm whose parent is displaced afterwards keeps its payment and its status under that parent atomical (the walk in §10.4 does not look at the parent), and its full name `parent.sub` exists only while the parent resolves to a verified realm. Because a verified candidate can be displaced only in the boundary block of §10.2, a payment followed by its parent's displacement can happen only in that block. Claims that count as paid by "parent" or "bitwork" (§10.3) make no payment, so they do not need a verified parent, as upstream. Upstream gives a subrealm a full name whenever its parent has one, without checking the subrealm's own status; here every subrealm in the chain must itself be verified (Appendix A, A28). Vectors: [vectors/ledger.json](vectors/ledger.json) `parent-verified`.
 
 A transaction therefore pays for at most one candidate, and one payment output can never satisfy two candidates' `o` maps. This is upstream's rule (`get_atomical_id_for_payment_marker_if_found` returns the first marker). Earlier versions of this spec read every marker in a transaction; v0.2.4 corrects this from `ACTIVATION_HEIGHT`. A scan of every block from 6,479,550 to 6,481,061 found no `0xD3` marker at all, so no recorded result changes. Dogecoin Core relays only one `OP_RETURN` per transaction (§16), so a second marker needs a miner's help anyway. Vectors: [vectors/ledger.json](vectors/ledger.json) `payment-markers`.
 
@@ -455,9 +472,11 @@ A rules object is valid only if all of these hold. If any fails, the parent has 
 - It is a map with `rules`, an array of 1 to 100 entries, each a map.
 - Each `p` is a valid pattern (below).
 - Each `bitworkc`/`bitworkr`, when present, is `null`, `"any"` or a valid bitwork string.
-- Each `o`, when present and not `null`, is a non-empty map. Each key is a scriptPubKey in lower-case hex with an even number of digits (at least 2), and each value is a map with `v`, an integer ≥ 0, and optionally `id`, a compact id (or `null`).
+- Each `o`, when present and not `null`, is a map of 1 to `MAX_RULE_OUTPUTS` (64) entries. Each key is a scriptPubKey in lower-case hex with an even number of digits (at least 2), and each value is a map with `v`, an integer ≥ 0, and optionally `id`, a compact id (§6) (or `null`).
 
-Other rule fields are ignored.
+Other rule fields are ignored. Inside a rules object only an absent field or `null` means "not set": the falsy convention of §5.1 does not apply, so `"bitworkc": ""`, `"o": {}` or `"id": ""` makes the whole object invalid. One bad rule makes every rule-based claim under the parent invalid, as upstream does for a bad rule; upstream ignores falsy fields and reads `o` keys with Python `int(x, 16)` (Appendix A, A26, A27). A rule with neither `o` nor bitwork is not a bad rule: it fails only the claims it matches first (§10.3 step 5.6).
+
+With at most 64 keys, checking a payment (§10.5) costs at most 64 script comparisons per output. Implementations SHOULD decode each key once and compare bytes (or encode each output script once), not re-encode a script for every key.
 
 - `rules` has 1 to 100 entries. A claim uses the **first** rule whose pattern matches. The rules read are the parent's state after block `commit_height − RULES_DELAY` of the claim.
 - `p` is a restricted pattern, matched against the **whole** name. The pattern is 1 to 100 characters, optionally wrapped in `^` and `$`. The body is a sequence of atoms, each optionally followed by `*`, `+`, `?`, `{m}`, `{m,}` or `{m,n}` (m, n ≤ 99, n ≥ m). An atom is:
@@ -537,6 +556,8 @@ Order the tokens by the first input that holds them, then by atomical id. Each t
 3. If a token gets no output at all, **start again**: every token, in the same order, fills from output 0 independently. Tokens may then share outputs.
 4. Units no output takes are **burned**.
 
+**Zero-value outputs.** A token *uses* an output when the walk of step 1 reaches it with units left. A usable output of value 0 reached that way is used: it takes 0 units, it is the last output used for step 2 (the next token starts after it), and the token has got an output for step 3, so there is no fallback. The walk stops as soon as no units are left, so an output after that point is not used. A placement of 0 units is never recorded: the output carries nothing for that token (§18 step 7 records only outputs that end up with an atomical). The same holds for `y` (§11.4), which colours as in step 1, and for `z`, which places `min(entry, output value, units left)` and so puts nothing on a 0-value output. An NFT carries no units: it goes to a 0-value output like to any usable output, and the value of the input it sits on does not matter, under `z` too. Upstream differs in both respects (Appendix A, A30, A31). Vectors: [vectors/transfers.json](vectors/transfers.json) "zero value" cases; [vectors/ledger.json](vectors/ledger.json) `zero-value`.
+
 ### 11.4 FTs with an op on input 0
 
 - `y` (split): the payload maps `compact_id → skip`, an integer ≥ 0 (missing means 0). For each token (by atomical id), walk the usable outputs and add up their values until the sum reaches `skip`. Colouring starts at the next usable output and goes as in §11.3, step 1. The rest is burned.
@@ -556,13 +577,18 @@ Vectors: [vectors/transfers.json](vectors/transfers.json). Every case marked `up
 
 ### 12.1 `mod`
 
-The payload is a state update. It applies to every NFT this transaction moves that is not immutable or sealed. Updates are stored per atomical in chain order. The current state is the fold of `init` (§9.2) and every update:
+The payload is a state update. It applies to every NFT this transaction moves that is not immutable or sealed. Updates are stored per atomical in chain order.
 
-- If an update has `$a == 1`, it deletes: each key whose value is `true` is removed, and maps recurse.
-- Otherwise it sets: for each key, if the current value is missing, falsy (`null`, `false`, `0`, `""`, empty) or not a map, the new value replaces it. If the current value is a non-empty map, the update recurses into it. A scalar update over an existing map is therefore **ignored**. Delete the key first.
-- The top-level keys `args` and `$a` are never stored.
+Every atomical, NFT or FT (`ft` and `dft` included), has an `init`: its mint payload minus the top-level key `args` (§9.2). Its state at a height is the fold, starting from the empty map, of `init` as the first update (from its reveal height) and then every `mod` update in chain order. `mod` never reaches an FT, so an FT's state is its `init`. That still matters: any atomical can be a `parent_realm` or `parent_container` (§10.3, §10.7), and the rules are read from its state.
 
-This matches upstream `calculate_latest_state_from_mod_history`. Vectors: [vectors/mod.json](vectors/mod.json).
+Each update, `init` included, is folded like this:
+
+- If its top-level `$a` is the integer `1`, it is a delete. Any other `$a` (`2`, `true`, `1.0`, text) makes it a set, because booleans and floats are not integers (§5.1). An `init` with `$a: 1` is a delete applied to the empty map, so the state starts empty.
+- A delete walks the update's keys: a key whose value is `true` is removed; a key whose value is a map recurses into the current value when that is a map too; anything else is ignored.
+- A set walks the update's keys: if the current value is missing, falsy (`null`, `false`, `0`, `""`, empty) or not a map, the update's value replaces it. If the current value is a non-empty map, the walk recurses into it with the update's value; a value there that is not a map changes nothing. A scalar update over an existing map is therefore **ignored**. Delete the key first.
+- Both walks skip the key `$a` at every depth they reach, and the key `args` at the top level only. A value that replaces another is stored whole, as it is, including any `$a` or `args` inside it. A later set that merges into that map skips its `$a`, and a delete cannot remove it.
+
+This matches upstream `calculate_latest_state_from_mod_history`, except that upstream reads `$a: true` as `1` (Appendix A, A20). Vectors: [vectors/mod.json](vectors/mod.json); [vectors/ledger.json](vectors/ledger.json) `rule-sets` (rules in a `dft`'s `init`; an `init` with `$a: 1` and one with `$a: true`).
 
 ### 12.2 `evt`
 
@@ -616,7 +642,9 @@ This is a suggested HTTP shape, and the one dogex serves. The response schemas a
 | `GET /api/datomicals/block/:height` | Fingerprint and the txids that went into it |
 | `GET /api/datomicals/tx/:txid` | What the indexer did with one transaction (op, mint result, burns, payments) |
 
-## 15. Wallet guidance *(informative)*
+## 15. Wallet rules and guidance
+
+The bullets marked **Wallet rule** are normative for wallets and every other builder of Datomicals transactions. They are not indexer rules: an indexer reads whatever is mined, with the rules of §4 to §13. The other bullets are informative.
 
 - **Fees and dust.** With Dogecoin Core 1.14.9 default policy:
   - outputs below 0.001 DOGE (100,000 koinu, the *hard dust* limit) are non-standard and do not relay;
@@ -628,9 +656,12 @@ This is a suggested HTTP shape, and the one dogex serves. The response schemas a
   Wallets SHOULD put atomicals on outputs of at least 0.01 DOGE. A `dmt` output must equal `mint_amount`, so deployers SHOULD pick `mint_amount ≥ 1,000,000` (0.01 DOGE) unless minters will pay the dust fee.
 - **Commit value.** The commit output must pay for the reveal: commit value = reveal outputs + reveal fee. Continuation inputs spend further outputs of the same commit transaction; give each at least the hard dust limit, and let input 0's output carry the rest of the reveal fee.
 - **Units cost DOGE.** One unit is one koinu, so 1,000,000 units of any DARC-20 token always sit on at least 0.01 DOGE. Deployers choose `mint_amount × max_mints` with that backing in mind.
-- **Commit/reveal.** Build the redeem from the exact pushes, fund P2SH, wait for confirmation (a reveal MAY also be broadcast in the same block), then reveal. The key in the lock SHOULD be a fresh key. Anyone holding it can reveal, but only the committed content.
+- **Commit/reveal.** Build the redeem from the exact pushes, fund P2SH, then reveal. The key in the lock SHOULD be a fresh key. Anyone holding it can reveal, but only the committed content. A reveal that claims no name MAY be broadcast together with its commit.
+- **Wallet rule: confirm the commit before revealing a name.** A wallet MUST NOT broadcast the reveal of a name claim (`request_realm`, `request_container`, `request_subrealm`, `request_dmitem`, or `request_ticker` on `ft` or `dft`) before its commit transaction has at least one confirmation. A reveal shows the name. A watcher who sees it in the mempool can grind a 4-digit `bitworkc` commit in milliseconds and broadcast it at a higher fee rate, so that block assembly gives it a lower tx index in the same block, and then reveal anywhere in the window and displace the claim (§10.2). No miner is needed. Once the commit is confirmed, no later commit can come before it. Container-item proofs (§10.7) do not bind the claimant, so a revealed item proof can be copied the same way. A squatter can still commit a list of names every 30 blocks and reveal only when someone else claims one of them; that is inherent to ordering by commit, as upstream, and costs the squatter one commit per name per window.
 - **Grinding.** Re-sign for every bitwork try (§8.3). Keep continuation signatures `ALL|ANYONECANPAY`.
-- **Sign input 0 with `SIGHASH_ALL`.** Wallets MUST sign the reveal's input 0 with hash type `0x01`. A legacy P2SH signature can use `SIGHASH_NONE` or `SIGHASH_SINGLE`; a reveal signed that way lets whoever relays or mines it rewrite output 0 and take the minted atomical or name. Upstream's Taproot reveals use the default sighash, which covers every output. Indexers ignore an input-0 envelope signed any other way (§4.3 rule 6).
+- **Wallet rule: continuation signatures.** A wallet MUST sign every continuation input (§4.4) with hash type `SIGHASH_ALL` (`0x01`) or `SIGHASH_ALL|SIGHASH_ANYONECANPAY` (`0x81`); the bitworkr recipe (§8.3) needs `0x81`. Any other hash type (`NONE`, `SINGLE`, or `SINGLE` at an index with no matching output, which signs the constant 1) lets anyone spend that commit output in another transaction, and the reveal can then never confirm. Indexers do not check this (§4.4).
+- **Payload layout.** A wallet SHOULD put the first payload chunk on input 0 and SHOULD encode an empty payload as `a0`, not as zero bytes (§4.4).
+- **Wallet rule: sign input 0 with `SIGHASH_ALL`.** Wallets MUST sign the reveal's input 0 with hash type `0x01`. A legacy P2SH signature can use `SIGHASH_NONE` or `SIGHASH_SINGLE`; a reveal signed that way lets whoever relays or mines it rewrite output 0 and take the minted atomical or name. Upstream's Taproot reveals use the default sighash, which covers every output. Indexers ignore an input-0 envelope signed any other way (§4.3 rule 6).
 - **Fee bumping.** Re-signing the reveal changes its txid. Names are ordered by the commit, so this is safe for names. It is not safe for a `bitworkr`.
 - **Don't mix.** Use coin control. Keep each atomical on its own UTXO, and never spend one as a fee input.
 
@@ -658,9 +689,9 @@ This section is normative. It is the order the reference ledger (`reference/ledg
 For each block at height `H ≥ ACTIVATION_HEIGHT`:
 
 1. **Commit index.** Record every P2SH output of every transaction in the block (§4.3), then drop rows older than `GENERAL_REVEAL_WINDOW` blocks (an implementation MAY keep more).
-2. For each transaction, in block order (tx index 0 is the coinbase, which can hold nothing and carry no envelope):
+2. For each transaction, in block order (tx index 0 is the coinbase, which can hold nothing and carry no envelope, but whose outputs can carry a payment marker and pay, §10.5):
    1. **Inputs.** For each input in order, if it spends an output that carries atomicals, take those atomicals (and the output's value) and remove that output from the set of coloured outputs.
-   2. **Envelope.** Read input 0's envelope with continuations (§4.3, §4.4). Decode the joined payload (§5). If either fails, the transaction has no operation.
+   2. **Envelope.** Read input 0's envelope with continuations (§4.3, §4.4), including the empty-payload rule of §4.4. Decode the joined payload (§5). If either fails, the transaction has no operation.
    3. **Mint.** If the op is `nft`, `ft`, `dft` or `dmt`, run §9 and §10. A successful `nft`/`ft`/`dft` gets the next number. Remember the minted id and units for step 7 (an NFT counts as 1 unit; a `dft` deploy mints nothing).
    4. **State.** Work out the *moving NFTs*: the NFTs taken in step 1, without duplicates, sorted by 36-byte id.
       - `mod`: store the payload as an update on each moving NFT that is not immutable and not sealed.
@@ -669,7 +700,7 @@ For each block at height `H ≥ ACTIVATION_HEIGHT`:
    5. **Transfer.** Run §11 over the atomicals from step 1. The op passed to the transfer rules is the recognised op only when it is `x`, `y`, `z` or `sl`; the payload is passed for `y` and `z`. Every other case, including a failed mint, uses the default rules.
    6. **Seal.** For `sl`, mark each moving NFT sealed at `(H, txid)`.
    7. **Outputs.** For each output, the new atomicals are the transfer result. On output 0, add the atomical minted in step 3; if the transfer already put units of that same id there (only possible for a `dmt`), the minted amount **replaces** them. Record each output that ends up with at least one atomical.
-   8. **Payments.** Run §10.5, using the transfer's placements from step 5 (not units minted in step 3).
+   8. **Payments.** Run §10.5, using the transfer's placements from step 5 (not units minted in step 3), and the name statuses as they stand after this transaction's step 3 (§10.5 step 2.5).
    9. **Fingerprint list.** Add the txid if step 2 recognised a payload, step 1 found atomicals, or step 8 recorded a payment.
 3. **Fingerprint.** Compute `fp(H)` (§13).
 
@@ -710,6 +741,14 @@ These are the mistakes that are easy to make. Each one is covered by a vector.
 | P27 | Undoing a block without restoring name candidates and payments | The runner-up becomes the candidate again; a rewound payment is gone (§13) | `ledger.json` name-races, payment-markers |
 | P28 | Letting a direct `ft` claim a ticker without bitwork | Every ticker claim needs `bitworkc` of 4+ hex digits (§8.2) | `ledger.json` upstream-match |
 | P29 | Counting units a `dmt` mints onto the payee output as a payment | Only the units the transfer put there count (§10.5) | `ledger.json` rule-details |
+| P30 | Treating `md: null` as malformed | Absent or `null` means fixed mode (§9.4) | `ledger.json` md-null |
+| P31 | Treating "verified" as final in the block where the candidate turns 30 | A claim whose commit is in the same block with a lower tx index, revealed at age 30, still displaces it; later transactions in that block see the new candidate (§10.2) | `ledger.json` name-boundary |
+| P32 | Recording a subname payment while the parent is pending, displaced, or not a realm or container | The parent must resolve to a verified name at the payment height (§10.5) | `ledger.json` parent-verified |
+| P33 | Letting a rule with no outputs and no bitwork void the whole rule set, or reading a falsy rule field as not set | Only claims that match that rule first fail; inside rules only absent or `null` is not set, and one bad field voids the whole object (§10.3, §10.6) | `ledger.json` rule-sets |
+| P34 | Giving FTs no state, storing a top-level `$a`, or storing an `init` with `$a: 1` as written | Every atomical starts from `init`, folded as the first update (§12.1) | `mod.json`, `ledger.json` rule-sets |
+| P35 | Skipping a zero-value output in FT routing, or recording a 0-unit placement | It is used with 0 units, and nothing is recorded (§11.3) | `transfers.json`, `ledger.json` zero-value |
+| P36 | Reading an empty payload as `{}` when input 1 spends an output of the same commit transaction | The operation is invalid (§4.4) | `ledger.json` empty-payload |
+| P37 | Accepting a rule `o` map of more than 64 entries | The rules object is invalid (§10.6) | `ledger.json` rule-sets |
 
 ## 20. Design decisions *(informative)*
 
@@ -730,13 +769,38 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | D11 | **Binary `0xD3` payment marker.** | Dogecoin specific: ASCII `OP_RETURN` text is common on Dogecoin (Dogetags), so a binary code from the registry avoids collisions. The marker stays a Dogetag. |
 | D12 | **`OP_RETURN` outputs are never coloured; an NFT with no usable output is burned.** | Safety: upstream can colour an `OP_RETURN` in some routes, which destroys the atomical silently. Burning explicitly gives the same end state with a clear record. |
 | D13 | **A `request_*` field that does not belong to the op makes the mint invalid.** | Fairness: a deploy that silently ignores a stray `request_realm` would confuse users about what they claimed. Upstream mostly ignores such fields (Appendix A, A21). |
-| D14 | **Upstream behaviour kept on purpose:** names need commit vout 0; rule bitwork is a string match; a rule with neither outputs nor bitwork is refused; a subrealm's parent only needs to exist; a `dmt` mint replaces same-token units transferred onto output 0; only the first payment marker in a transaction is read (fixed in v0.2.4). | Faithful port. These are upstream rules that v0.1 did not spell out. |
+| D14 | **Upstream behaviour kept on purpose:** names need commit vout 0; rule bitwork is a string match; a subrealm's parent only needs to exist for the claim, and must resolve to a verified name for a payment (1.1.1); `md` absent or `null` is fixed mode (1.1.1); a `dmt` mint replaces same-token units transferred onto output 0; only the first payment marker in a transaction is read (fixed in v0.2.4). A claim whose first matching rule has neither outputs nor bitwork is refused, as upstream refuses it, but upstream refuses the whole rule set while here only that claim fails (A26). | Faithful port. These are upstream rules that v0.1 did not spell out. |
 | D15 | **No AVM.** | Upstream's AVM is beta and testnet-only. Contracts on Dogecoin are Ðalkanes. |
 | D16 | **Realms are separate from ÐNS.** | Different protocols with different rules. Merging them would change ÐNS, which is live. |
+| D17 | **This text is normative, and rule changes take a future height (1.1.1).** | Independent indexers replay once, from activation, for 1.1.1, and never again: a later rule change names a height announced in advance (§2.1). Deferring to upstream for anything unlisted would turn every newly found difference into a forced change and a replay. |
+| D18 | **Two small guards for Dogecoin (1.1.1):** an empty payload is invalid while input 1 spends the same commit transaction (§4.4); a rule's `o` holds at most 64 entries (§10.6). | Dogecoin specific: a miner can re-encode a legacy scriptSig (A24), which Taproot prevents upstream. The cap bounds the cost of a payment check, and costs nothing while no realm has rules. |
 
 ## 21. Changes from 1.0
 
-1.1.0 (2026-12-11) adds one rule **from activation (block 6,479,550)**, not from a later height: §4.3 rule 6, an input-0 envelope counts only if its signature's hash-type byte is `0x01` (`SIGHASH_ALL`). Indexers replay Ðatomicals from 6,479,550 under it. A reveal that 1.0 accepted with another hash type on input 0 now carries no operation: what it minted, claimed or updated does not exist, and its atomicals move as a plain transfer (§11). In dogex the 1.0 behaviour survives only in tests that document the difference (it is called "profile 1" there, the current rules "profile 2"). Vectors: [vectors/profile2.json](vectors/profile2.json).
+Every change below applies **from activation (block 6,479,550)**, not from a later height. Indexers replay Ðatomicals once from 6,479,550 under 1.1.1. After 1.1.1 no rule change applies from activation (§2.1).
+
+**1.1.0** (2026-12-11):
+
+- §4.3 rule 6: an input-0 envelope counts only if its signature's hash-type byte is `0x01` (`SIGHASH_ALL`). A reveal that 1.0 accepted with another hash type on input 0 now carries no operation: what it minted, claimed or updated does not exist, and its atomicals move as a plain transfer (§11). In dogex the 1.0 behaviour survives only in tests that document the difference (it is called "profile 1" there, the current rules "profile 2"). Vectors: [vectors/profile2.json](vectors/profile2.json).
+
+**1.1.1** (2026-12-11), from an adversarial review of 1.1.0. Rule changes:
+
+- §9.4 step 5: `md: null` on a `dft` means fixed mode, as upstream, The Doginals Explorer and the reference already read it; dogex refused the deploy.
+- §10.5 step 2.5: a subrealm or container-item payment counts only while the parent resolves to a verified realm or container, as upstream.
+- §10.6: a rule's `o` map holds at most 64 entries (`MAX_RULE_OUTPUTS`).
+- §4.4: an empty payload is invalid while input 1 spends an output of the same commit transaction.
+
+Written down, with vectors, where every implementation already agreed (no result changes in dogex, the reference or The Doginals Explorer):
+
+- §1 preamble, §2.1, Appendix A: this text is normative; a later rule change takes a future height announced at least 43,200 blocks ahead; every intentional difference from upstream is an Appendix A row (A25 to A31 are new).
+- §10.2: a verified candidate can still be displaced in the block where it turns 30.
+- §10.3 step 5.6, §10.6, D14: the scope of rule-set validation.
+- §11.3: zero-value outputs in FT and NFT routing.
+- §12.1: every atomical, FTs included, starts from `init`; where `$a` and `args` are skipped; an `init` with `$a: 1`.
+- §6: the strict compact-id form, now listed as A29.
+- §15: three wallet rules (confirm the commit before revealing a name; continuation hash types; input 0 `SIGHASH_ALL`, already a MUST).
+
+None of these changes what the three mainnet operations recorded by then (the `zoomies` and `suchwork` `dft` deploys and one `dmt`) do; see the CHANGELOG.
 
 ## Appendix A. Differences from Bitcoin Atomicals
 
@@ -761,13 +825,21 @@ Datomicals tries to be Atomicals with the fewest possible changes. A change is m
 | A17 | Same-tx name claims | Candidates keyed by commit tx number | Ties broken by `commit_vout`. Since names need `commit_vout = 0` (as upstream), two name claims cannot share a commit tx, so this cannot change a result |
 | A18 | Commit window for non-mint ops | Only mints check the reveal window | Every op needs its commit in the index within 1000 blocks (§4.3 rule 5) |
 | A19 | Continuation cap | none | At most 63 continuation inputs (§4.4) |
-| A20 | Booleans as integers | `True` counts as 1 where an integer is needed | Booleans are never integers (§5.1) |
+| A20 | Booleans as integers | `True` counts as 1 where an integer is needed: for example `md: true` is perpetual mode and `$a: true` is a delete | Booleans are never integers (§5.1): `md: true` makes a deploy invalid (§9.4), `$a: true` is a set (§12.1) |
 | A21 | Stray `request_*` | Mostly ignored when it does not belong to the op | The mint is invalid (§7) |
 | A22 | Perpetual parameters | `bv` has no upper length; parameters checked as upstream code does | `bv` 4–64 digits; `bci`/`bri` present but not integers is invalid; `maxg` 1..21,000,000 (§8.4) |
 | A23 | `z` (custom colouring) keys and amounts | Keys and values go through Python `int()`: `"01"`, `" 1"`, `"+1"` and `"1_0"` are output keys; `true`, `"100"` and `5.9` (as 5) are amounts | Keys are decimal text without leading zeros, amounts are integers > 0; anything else is ignored (§11.4, §5.1) |
 | A24 | Txid malleability | Witness data is outside the txid | The scriptSig is inside the txid; relay-only rules (minimal pushes, low-S) can be broken by a miner, which can make an envelope unreadable or change a txid (§4.2) |
+| A25 | Input-0 hash type | Taproot reveals use the default sighash, which covers every output | Input 0 MUST be signed with hash type exactly `0x01`; any other byte, `ALL|ANYONECANPAY` included, voids the envelope (§4.3 rule 6) |
+| A26 | Rule-set validation scope | A rule with neither `o` nor bitwork makes the whole rule set invalid; falsy rule fields (`bitworkc` or `bitworkr` `""`, `0` or `false`; `o` `{}`, `0` or `""`; `id` `""`) are ignored; an `o` key is any text Python `int(x, 16)` reads (upper case, odd length, `0x`, `_`, spaces), and an entry that is not the lower-case script hex can never be paid | The set stays valid and only claims whose first matching rule is that one fail (§10.3 step 5.6); only absent or `null` is not set, and any other falsy field makes the whole object invalid; `o` keys must be lower-case hex of even length, or the whole object is invalid (§10.6) |
+| A27 | Rule `o` size | No limit | 1 to 64 entries, or the whole rules object is invalid (§10.6) |
+| A28 | Subname payment parent | The parent must have `$full_realm_name` (a verified realm, or a subrealm whose parent has one, whatever that subrealm's own status) or `$container` (a verified container) at the payment height | The same, except that every subrealm in the chain must itself be the verified candidate under its parent (§10.5 step 2.5) |
+| A29 | Compact ids | `i` at index 64 and a 64-digit hex txid in any case; the vout goes through Python `int()` (`"01"`, `" 1"`, `"+1"`, `"1_0"`) with no range check | Lower case, decimal vout without leading zeros, `0 ≤ vout ≤ 100000` (§6), for `parents` keys, `parent_realm`, `parent_container` and rule `o.id`. `z` and `y` keys are A23 |
+| A30 | Zero-value outputs in FT routing | A token that reaches a 0-value output records a 0-unit entry there; when that output is spent, the 0-unit token takes a place in the input order and shifts the tokens after it | The output is used with 0 units (no fallback, the next token starts after it), and nothing is recorded (§11.3) |
+| A31 | `z` NFT on a zero-value input | Burned: the input's value is the NFT's budget, and 0 never reaches an output | Routed by the payload like any NFT; an NFT carries no units (§11.2, §11.3) |
+| A32 | Empty payload with a same-commit input 1 | Not applicable: a miner cannot re-encode Taproot witness data | The operation is invalid (§4.4) |
 
-Everything else (ids, op names, bitwork matching, perpetual mode, dft/dmt rules, name ordering and status walks, NFT and FT routing, `mod` folding, seals, containers and items) is intended to be the same as Atomicals. Section 20 gives the reason for each row. Where this text and atomicals-electrumx disagree outside this table, it is a bug in this text. Please report it.
+Everything else (ids, op names, bitwork matching, perpetual mode, dft/dmt rules, name ordering and status walks, NFT and FT routing, `mod` folding, seals, containers and items) follows Atomicals, and the rows above are every difference the maintainers know of and intend. Section 20 gives the reason for each row. This text is normative either way: a difference from upstream found later is reported, added to this table, and settled under §2.1. It is never a reason for an indexer to follow upstream instead of this text.
 
 ## Appendix B. Worked example *(informative)*
 

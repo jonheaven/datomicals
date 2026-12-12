@@ -34,6 +34,7 @@ NAME_WINDOW = 30                  # Atomicals: 3 blocks
 SUBNAME_PAYMENT_WINDOW = 150      # Atomicals: 15 blocks
 NAME_MIN_BITWORKC_PREFIX = 4
 RULES_DELAY = 1                   # rules are read as of commit_height - 1
+MAX_RULE_OUTPUTS = 64             # entries in one rule's `o` map (spec 1.1.1 §10.6); upstream has no cap
 
 DFT_MINT_AMOUNT_MIN = 100_000             # 0.001 DOGE, the hard dust limit
 DFT_MINT_AMOUNT_MAX = 1_000_000_000_000   # 10,000 DOGE

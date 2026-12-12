@@ -54,7 +54,8 @@ def valid_rules(obj: Any) -> Optional[List[Dict[str, Any]]]:
                 return None
         if "o" in r and r["o"] is not None:
             o = r["o"]
-            if not isinstance(o, dict) or not o:
+            # 1 to MAX_RULE_OUTPUTS entries (spec 1.1.1 §10.6)
+            if not isinstance(o, dict) or not o or len(o) > d.MAX_RULE_OUTPUTS:
                 return None
             for script_hex, req in o.items():
                 if not isinstance(script_hex, str) or len(script_hex) % 2 or len(script_hex) == 0 \
@@ -136,6 +137,27 @@ class Ledger:
                  for c in self.subnames.get((kind, parent, name), [])]
         return d.subname_status(cands, height)
 
+    def parent_verified(self, rec: Dict[str, Any], height: int) -> bool:
+        """Spec 1.1.1 §10.5 step 2.5: the candidate's parent resolves to a verified name at
+        `height`. An item's parent is a container that is the verified candidate for its name. A
+        subrealm's parent is a realm that is the verified candidate for its name, or a subrealm that
+        is the verified candidate under its own parent, which must resolve the same way."""
+        item = rec["subtype"] == "dmitem"
+        pid = rec["parent"]
+        while True:
+            p = self.atomicals.get(pid)
+            if p is None or p["name"] is None:
+                return False
+            if item:
+                return p["subtype"] == "container" and self.name_status("container", p["name"], height) == ("verified", pid)
+            if p["subtype"] == "realm":
+                return self.name_status("realm", p["name"], height) == ("verified", pid)
+            if p["subtype"] != "subrealm":
+                return False
+            if self.subname_status("subrealm", p["parent"], p["name"], height) != ("verified", pid):
+                return False
+            pid = p["parent"]
+
     # ------------------------------------------------------------------ blocks
     def process_block(self, block: Dict[str, Any]) -> None:
         height = block["height"]
@@ -184,7 +206,13 @@ class Ledger:
             if cj is None or cj[2] != d.hash160(ej.redeem):
                 break
             chunks += ej.chunks
-        return {"op": e0.op, "payload": b"".join(chunks), "commit_txid": ptxid, "commit_vout": int(pvout),
+        payload = b"".join(chunks)
+        # Spec 1.1.1 §4.4: an empty payload while input 1 spends an output of the same commit
+        # transaction is invalid, whatever input 1's scriptSig. Otherwise a miner could re-encode a
+        # push of input 1 so that collection stops there and the payload becomes {}.
+        if not payload and len(ins) > 1 and ins[1]["prev"].split(":")[0] == ptxid:
+            return None
+        return {"op": e0.op, "payload": payload, "commit_txid": ptxid, "commit_vout": int(pvout),
                 "commit_height": c[0], "commit_tx_index": c[1]}
 
     # ------------------------------------------------------------------ one transaction (spec §18)
@@ -560,7 +588,8 @@ class Ledger:
                 if not hit:
                     ok = False
                     break
-            if ok:
+            # the parent must resolve to a verified realm or container now (as upstream)
+            if ok and self.parent_verified(rec, height):
                 self.payments[cid] = {"height": height, "txid": tx["txid"]}
                 done.append(cid)
         return done

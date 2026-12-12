@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.1 (2026-12-11)
+
+From an adversarial review of 1.1.0, before any independent indexer had replayed it. Every change applies **from activation (6,479,550)**; indexers replay Ðatomicals once from that block under 1.1.1. This is the last version allowed to do that: from now on a rule change takes a future height announced at least 43,200 blocks ahead (§2.1).
+
+Rule changes (each one changes some result in at least one implementation):
+
+- §9.4 step 5: a `dft` deploy with `md: null` is fixed mode, as upstream. dogex refused it; the reference and The Doginals Explorer already accepted it. `md` `false`, `true`, `1.0` or `2` stays invalid. Vector scenario `md-null`.
+- §10.5 step 2.5: a subrealm or container-item payment counts only while the parent resolves to a verified realm or container at that height (mid-block), as upstream (`$full_realm_name`, `$container`). Every subrealm in a parent chain must itself be verified, which is stricter than upstream (Appendix A28). A recorded payment stands if the parent is displaced later; the full name exists only while the parent resolves. Claims paid by "parent" or "bitwork" are unchanged. Scenario `parent-verified`.
+- §10.6: a rule's `o` map holds 1 to 64 entries (`MAX_RULE_OUTPUTS`), or the whole rules object is invalid. Implementations decode each key once and compare bytes. Scenario `rule-sets`.
+- §4.4: an empty joined payload is invalid while input 1 spends an output of the same commit transaction, whatever its scriptSig. This stops a miner from turning a reveal into `{}` by re-encoding a push on input 1. Scenario `empty-payload`.
+
+Written down where every implementation (dogex, the reference, The Doginals Explorer) already agreed, so no result changes:
+
+- Preamble, §2.1, Appendix A closing text, D17: this text is normative and upstream is informative; every intentional difference from upstream is an Appendix A row (new rows A25 to A32); the old "any other difference is a bug in this text" clause is gone.
+- §10.2: a verified candidate can be displaced in the block where it turns 30, by a claim committed in the same block with a lower tx index; later transactions in that block see the new candidate. Scenario `name-boundary`.
+- §10.3 step 5.6, §10.6, D14: a rule with neither `o` nor bitwork fails only the claims it matches first (upstream refuses the whole set, A26); inside a rules object only absent or `null` is "not set", and a falsy field (`bitworkc: ""`) or an upper-case `o` key voids the whole object. Scenario `rule-sets`.
+- §11.3: a zero-value output reached with units left is used with 0 units (no fallback, the next token starts after it) and nothing is recorded; an NFT on a zero-value input moves under `z`. Upstream records 0-unit entries and burns that NFT (A30, A31). Eight `transfers.json` cases, scenario `zero-value`.
+- §12.1: every atomical, `ft` and `dft` included, starts from `init`, folded as the first update, so an `init` with `$a: 1` is empty; `$a` is skipped at every depth the fold walks into and `args` only at the top level, while a value stored whole keeps any `$a` or `args` inside it; only the integer `1` deletes. Eight `mod.json` cases; the two that need it carry `updates_cbor`.
+- §6, A29: the strict compact-id form is kept and listed; four more `ids.json` negatives (`i+1`, `i 1`, `i1_0`, an upper-case digit).
+- §15 is now "Wallet rules and guidance", with three normative wallet rules: confirm the commit before broadcasting a name reveal; sign continuations `0x01` or `0x81` (wallet only, not checked by indexers); sign input 0 `0x01` (already a MUST).
+- §18 notes that the coinbase can carry a payment marker; P30 to P37.
+
+Vectors: `ledger.json` has 24 scenarios (new: `md-null`, `name-boundary`, `parent-verified`, `rule-sets`, `zero-value`, `empty-payload`; the 18 earlier scenarios are unchanged) and its `version` is `1.1.1`; `mod.json`, `transfers.json` and `ids.json` gain cases. The other files are unchanged. `schemas/rules.schema.json`: `o` has 1 to 64 properties. New `TDE_UPGRADE.md` lists what The Doginals Explorer must change.
+
+Mainnet: the three operations recorded by then (the `zoomies` and `suchwork` `dft` deploys and one `dmt`) are not touched by any rule above, judging by the payloads the studio wallet builds (no `md: null`, non-empty payloads, no rules, no payments). Their on-chain bytes and input-0 hash types were not re-read for this release.
+
 ## 1.1.0 (2026-12-11)
 
 From a review of the reference against this text. One rule change, **from activation (6,479,550)**; indexers replay Ðatomicals from that block. (The version follows 1.0; the Ðalkanes changes of the same day are its 0.5.0.)

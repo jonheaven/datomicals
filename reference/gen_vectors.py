@@ -117,7 +117,9 @@ def id_vectors():
         raw = d.atomical_id_bytes(internal, vout)
         ids.append({"commit_txid": commit_display, "vout": vout, "id36": h(raw), "compact": d.compact_id(raw)})
     bad = [commit_display + "i100001", commit_display.upper() + "i0", commit_display + "i01",
-           commit_display + "i-1", commit_display[:-2] + "i0", commit_display + "i", commit_display + "i0\n"]
+           commit_display + "i-1", commit_display[:-2] + "i0", commit_display + "i", commit_display + "i0\n",
+           # spec 1.1.1 Appendix A, A29: upstream's int() reads these; here they are not compact ids
+           commit_display + "i+1", commit_display + "i 1", commit_display + "i1_0", commit_display[:63] + "Ai0"]
     return {"spec": "datomicals ids", "ids": ids,
             "invalid_compact": [{"compact": b, "valid": d.parse_compact_id(b) is not None} for b in bad]}
 
@@ -173,8 +175,17 @@ def transfer_vectors():
 
 
 def mod_vectors():
+    out = []
+    for m in cases.MOD_HISTORIES:
+        e = {"name": m["name"], "updates": m["updates"]}
+        if m.get("cbor"):
+            # JSON readers may not tell 1.0 from 1: these cases also carry each update as strict CBOR
+            e["updates_cbor"] = [h(cbor_strict.dumps(u)) for u in m["updates"]]
+        e["state"] = d.fold_state(m["updates"])
+        out.append(e)
     return {"spec": "datomicals mod state",
-            "cases": [{"name": m["name"], "updates": m["updates"], "state": d.fold_state(m["updates"])} for m in cases.MOD_HISTORIES]}
+            "note": "Each list is folded in order from the empty state; the first entry plays the part of init (spec §12.1).",
+            "cases": out}
 
 
 def name_vectors():
