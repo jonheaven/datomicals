@@ -16,7 +16,7 @@ Every file except `regtest.json`, `ledger.json` and `profile2.json` is written b
 | `fingerprint.json` | §13 | Three chained block fingerprints |
 | `ledger.json` | §18 | 17 multi-block scenarios: nft-basic, envelope-gates, continuations, bitwork-cbor, realms, dft-dmt, ft-transfers, subrealms, state-ops, dmitems, perpetual, args-rules, continuation-cap, rule-details, payment-markers, name-races, envelope-adversarial. Each step is a block (real transactions with real scriptSigs) or a rewind of the tip, followed by the expected canonical state |
 | `regtest.json` | Appendix B | Real commit and reveal txids and hex, accepted and refused cases |
-| `profile2.json` | §21 | Profile 2 (not scheduled): the `nft-basic` reveal scriptSig with five hash-type bytes and whether it passes the input-0 test, and three ways to replay `ledger.json` with the expected effect. Hand-written for §21 (not by `gen_vectors.py`); checked by dogex `datomicals::tests::profile2_*` |
+| `profile2.json` | §4.3 rule 6, §21 | The 1.1.0 change: the `nft-basic` reveal scriptSig with five hash-type bytes and whether it passes the input-0 test, and three ways to replay `ledger.json` with the expected effect. Hand-written (not by `gen_vectors.py`); checked by dogex `datomicals::tests::profile2_*` |
 
 Values in `transfers.json`, `names.json` and `dmitems.json` use synthetic ids (`sha256` of a label). Block hashes in `fingerprint.json` are `sha256d` of labels. These are test inputs. Every output value was computed by the reference code.
 

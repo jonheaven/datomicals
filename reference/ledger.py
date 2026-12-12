@@ -164,7 +164,7 @@ class Ledger:
         if not ins:
             return None
         e0 = d.parse_envelope_scriptsig(bytes.fromhex(ins[0]["script_sig"]), None)
-        if e0 is None or e0.op == d.OP_CONTINUATION:
+        if e0 is None or e0.op == d.OP_CONTINUATION or not e0.signed_all():
             return None
         ptxid, pvout = ins[0]["prev"].split(":")
         c = self.commits.get((ptxid, int(pvout)))

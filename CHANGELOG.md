@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased (2026-12-11)
+## 1.1.0 (2026-12-11)
 
-From a review of the reference against this text. No rule changes before Profile 2; nothing recorded changes.
+From a review of the reference against this text. One rule change, **from activation (6,479,550)**; indexers replay Ðatomicals from that block. (The version follows 1.0; the Ðalkanes changes of the same day are its 0.5.0.)
 
+- §4.3 rule 6 (new): an envelope on input 0 counts only if its signature's hash-type byte is `0x01` (`SIGHASH_ALL`); otherwise the transaction carries no operation and is read as a plain transfer. Continuation inputs keep `ALL|ANYONECANPAY`. Drafted the same day as a later-height "Profile 2" and then applied from activation instead; there is no second rule set.
 - §15: wallets MUST sign the reveal's input 0 with `SIGHASH_ALL` (`0x01`). A `NONE` or `SINGLE` signature lets a relayer or miner take the mint.
-- §21 (new, draft, **not scheduled**): Profile 2 at a height `H` to be announced. From `H`, an envelope on input 0 counts only if its signature's hash-type byte is `0x01`; otherwise the transaction carries no operation. Reference constant `DATOMICALS_PROFILE2_HEIGHT = None`. New `vectors/profile2.json`: the `nft-basic` reveal with five hash-type bytes, and three ways to replay `ledger.json` (Profile 2 on; `0x81` reveals with Profile 2 off: unchanged; `0x81` reveals with Profile 2 on: no atomical created).
+- §21 is now "Changes from 1.0".
+- `vectors/profile2.json` (new): the `nft-basic` reveal with five hash-type bytes, and three ways to replay `ledger.json` (current rules: unchanged, since every reveal there signs `0x01`; `0x81` reveals under 1.0: unchanged; `0x81` reveals under the current rules: no atomical created). Every other vector is unchanged: all their reveals sign `0x01`.
 - IMPLEMENTATION.md: two costs written down. Folding `mod` state must be linear (the reference's list-backed fold was quadratic in the key count; fixed with an insertion-ordered hash map, same order and result). Storage amplification from `mod`/`evt` payloads on many NFTs is a known cost, not fixed.
 
 ## 1.0 (2026-12-01)

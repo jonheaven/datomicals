@@ -238,6 +238,11 @@ class Envelope:
     op: str
     chunks: List[bytes]
     redeem: bytes
+    sig: bytes = b""
+
+    def signed_all(self) -> bool:
+        """Spec §4.3 rule 6 (input 0 only): the hash-type byte is exactly 0x01."""
+        return self.sig[-1:] == b"\x01"
 
 
 def parse_envelope_scriptsig(script_sig: bytes, prevout_script: Optional[bytes]) -> Optional[Envelope]:
@@ -259,7 +264,7 @@ def parse_envelope_scriptsig(script_sig: bytes, prevout_script: Optional[bytes])
         return None
     if prevout_script is not None and prevout_script != p2sh_script(redeem):
         return None
-    return Envelope(op=op, chunks=env[2:], redeem=redeem)
+    return Envelope(op=op, chunks=env[2:], redeem=redeem, sig=pushes[-2])
 
 
 # ---------------------------------------------------------------------------
